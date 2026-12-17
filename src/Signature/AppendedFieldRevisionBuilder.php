@@ -75,6 +75,34 @@ final readonly class AppendedFieldRevisionBuilder
         return ['objects' => $objects, 'size' => $maxObjectNumber + 1, 'context' => $context];
     }
 
+    /** Create an unsigned signature widget on an existing page. */
+    public function buildUnsigned(RevisionContext $ctx, string $fieldName, IndirectObject $targetPage, array $rect, bool $required = true): array
+    {
+        if (count($rect) !== 4 || $rect[2] <= $rect[0] || $rect[3] <= $rect[1]) {
+            throw new \InvalidArgumentException('Invalid signature rectangle');
+        }
+        $fieldId = $ctx->maxObjectNumber + 1;
+        $acroFormId = $ctx->maxObjectNumber + 2;
+        $fieldRef = PdfReference::to($fieldId, 0);
+        $field = Dictionary::empty()
+            ->withEntry(Name::of('Type'), Name::of('Annot'))
+            ->withEntry(Name::of('Subtype'), Name::of('Widget'))
+            ->withEntry(Name::of('FT'), Name::of('Sig'))
+            ->withEntry(Name::of('Rect'), PdfArray::of(...array_map(static fn($n) => PdfNumber::ofFloat((float)$n), $rect)))
+            ->withEntry(Name::of('T'), PdfString::of($fieldName))
+            ->withEntry(Name::of('F'), PdfNumber::ofInt(132))
+            ->withEntry(Name::of('Ff'), PdfNumber::ofInt($required ? 2 : 0))
+            ->withEntry(Name::of('P'), PdfReference::to($targetPage->objectNumber, 0));
+        $objects = [IndirectObject::of($fieldId, 0, $field)];
+        $threaded = $this->threadFieldIntoAcroForm($ctx, $fieldRef, $acroFormId, $objects);
+        $page = $this->threadFieldOntoPage($targetPage, $fieldRef, $objects);
+        $max = max($fieldId, $threaded['maxObjectNumber'], $targetPage->objectNumber);
+        $newContext = new RevisionContext($threaded['catalog'], $threaded['acroForm'],
+            $page->objectNumber === $ctx->firstPage->objectNumber ? $page : $ctx->firstPage,
+            $max, $ctx->documentId);
+        return ['objects'=>$objects, 'size'=>$max+1, 'context'=>$newContext];
+    }
+
     /**
      * Re-emits an EXISTING terminal /FT /Sig field (its dict given) with /V set
      * to a freshly-built value dict, ensuring /AcroForm /SigFlags 3. No new field

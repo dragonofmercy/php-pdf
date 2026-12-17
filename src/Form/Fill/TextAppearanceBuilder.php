@@ -50,6 +50,13 @@ final class TextAppearanceBuilder
             $text = str_replace("\n", ' ', $text);
         }
 
+        if ($da->isAutoSize() && !$multiline && $text !== '') {
+            $measured = $font->measureWidth($text, $size);
+            if ($measured > max(1.0, $widthPt - 4.0)) {
+                $size *= max(1.0, $widthPt - 4.0) / $measured;
+            }
+        }
+
         $n = static fn(float $v): string => PdfNumber::ofFloat($v)->toBytes();
 
         $padX = 2.0;

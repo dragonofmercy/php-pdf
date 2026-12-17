@@ -83,6 +83,28 @@ final class FieldFlattenerTest extends TestCase
         self::assertInstanceOf(Dictionary::class, $resources->get(Name::of('XObject')));
     }
 
+    public function testFlattenIsolatesExistingPageGraphicsState(): void
+    {
+        $reader = PdfReader::fromBytes(self::checkboxFormBytes());
+        $field = (new FieldTree($reader))->terminalFields()[0];
+        $next = $reader->maxObjectNumber() + 1;
+        $result = (new FieldFlattener($reader, new FieldValueApplier($reader, new MetricsRegistry())))
+            ->flatten([new FlattenTarget($field, true, false)], function () use (&$next): int { return $next++; });
+        $page = self::findPage($result->objects);
+        self::assertNotNull($page);
+        $contents = $page->dictionaryPayload()->get(Name::of('Contents'));
+        self::assertInstanceOf(PdfArray::class, $contents);
+        $references = $contents->elements();
+        $objects = [];
+        foreach ($result->objects as $object) $objects[$object->objectNumber] = $object;
+        $first = $references[0];
+        $beforeBurn = $references[count($references) - 2];
+        self::assertInstanceOf(PdfReference::class, $first);
+        self::assertInstanceOf(PdfReference::class, $beforeBurn);
+        self::assertSame("q\n", self::inflate($objects[$first->objectNumber]->payload()));
+        self::assertSame("Q\n", self::inflate($objects[$beforeBurn->objectNumber]->payload()));
+    }
+
     /** Inflates the FlateDecode body of a CompressedStream's serialized form. */
     private static function inflate(\DragonOfMercy\PhpPdf\Writer\Object\CompressedStream $stream): string
     {

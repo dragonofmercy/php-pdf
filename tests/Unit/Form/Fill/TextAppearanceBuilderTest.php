@@ -79,6 +79,17 @@ final class TextAppearanceBuilderTest extends TestCase
         self::assertMatchesRegularExpression('#/Helv \d#', $r['content']);
     }
 
+    public function testAutoSizeFitsLongSingleLineText(): void
+    {
+        $font = $this->helvetica();
+        $text = 'A long example tenancy address';
+        $r = $this->builder()->build($text, 70.0, 20.0, DefaultAppearance::parse('0 g /Helv 0 Tf'),
+            $font, 'Helv', quadding: 0, multiline: false);
+        self::assertSame(1, preg_match('#/Helv ([0-9.]+) Tf#', $r['content'], $m));
+        self::assertLessThan(12.0, (float) $m[1]);
+        self::assertLessThanOrEqual(66.01, $font->measureWidth($text, (float) $m[1]));
+    }
+
     public function testMultilineWrapsIntoMultipleTj(): void
     {
         $b = new TextAppearanceBuilder();

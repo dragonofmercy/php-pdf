@@ -14,6 +14,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\IndirectObject;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfBoolean;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
@@ -100,7 +101,12 @@ final class FieldFlattener
 
         $existing = $this->existingAppearanceRef($widgetDict, $target);
 
-        if ($isTextOrChoice && ($target->regenerate || $existing === null)) {
+        $acroForm = $this->reader->catalog()->get(Name::of('AcroForm'));
+        $acroForm = $acroForm !== null ? $this->reader->resolve($acroForm) : null;
+        $needAppearances = $acroForm instanceof Dictionary ? $acroForm->get(Name::of('NeedAppearances')) : null;
+        $needAppearances = $needAppearances !== null ? $this->reader->resolve($needAppearances) : null;
+        $mustRegenerate = $needAppearances instanceof PdfBoolean && $needAppearances->value();
+        if ($isTextOrChoice && ($target->regenerate || $mustRegenerate || $existing === null)) {
             $generated = $this->generateAppearance($target, $allocate);
             $rectW = abs($rect[2] - $rect[0]);
             $rectH = abs($rect[3] - $rect[1]);
@@ -298,7 +304,11 @@ final class FieldFlattener
         $burnStreamNumber = $allocate();
         $extraObjects[] = IndirectObject::of($burnStreamNumber, 0, CompressedStream::of($content));
 
-        $newContents = [...$contents, PdfReference::to($burnStreamNumber, 0)];
+        $prefixNumber = $allocate();
+        $extraObjects[] = IndirectObject::of($prefixNumber, 0, CompressedStream::of("q\n"));
+        $suffixNumber = $allocate();
+        $extraObjects[] = IndirectObject::of($suffixNumber, 0, CompressedStream::of("Q\n"));
+        $newContents = [PdfReference::to($prefixNumber, 0), ...$contents, PdfReference::to($suffixNumber, 0), PdfReference::to($burnStreamNumber, 0)];
 
         $updated = $pageDict
             ->withEntry(Name::of('Resources'), $resources->withEntry(Name::of('XObject'), $xobjects))
