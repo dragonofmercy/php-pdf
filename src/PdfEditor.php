@@ -18,6 +18,7 @@ use DragonOfMercy\PhpPdf\Form\Fill\FormFieldInfo;
 use DragonOfMercy\PhpPdf\Form\Fill\FieldValueDecoder;
 use DragonOfMercy\PhpPdf\Form\Fill\FormFieldType;
 use DragonOfMercy\PhpPdf\Form\Fill\ResolvedField;
+use DragonOfMercy\PhpPdf\Form\SignatureField;
 use DragonOfMercy\PhpPdf\Image\ImageRegistry;
 use DragonOfMercy\PhpPdf\Modify\EditRevisionBuilder;
 use DragonOfMercy\PhpPdf\Modify\PendingChanges;
@@ -442,6 +443,32 @@ final class PdfEditor
     }
 
     /**
+     * Adds an empty signature field to an existing page, for example so an
+     * e-signature service or a desktop reader can sign it later. $page is the
+     * 1-based page number in the opened PDF. Coordinates are in points from the
+     * top-left corner of the page.
+     */
+    public function addSignatureField(int $page, SignatureField $field): self
+    {
+        $pageCount = $this->reader->pageCount();
+        if ($page < 1 || $page > $pageCount) {
+            throw new PdfException("Cannot add signature field '{$field->name}' on page {$page}: the PDF has {$pageCount} page(s)");
+        }
+        foreach ($this->fieldTree()->terminalFields() as $rf) {
+            if ($rf->name === $field->name) {
+                throw new PdfException("A form field named '{$field->name}' already exists");
+            }
+        }
+        foreach ($this->pending->signatureFields as $queued) {
+            if ($queued['field']->name === $field->name) {
+                throw new PdfException("A signature field named '{$field->name}' was already added");
+            }
+        }
+        $this->pending->signatureFields[] = ['page' => $page, 'field' => $field];
+        return $this;
+    }
+
+    /**
      * Builds the PdfException for an unrecognized field name: an empty-form
      * message when there are no fields, else a Levenshtein-ranked "did you mean".
      *
@@ -596,6 +623,14 @@ final class PdfEditor
 
         if ($this->appendedRevisions !== [] && ($this->pending->deletedPageNumbers !== [] || $this->pending->reorderedPageOrder !== null)) {
             throw new PdfException('Deleting or reordering pages and signing in the same operation is not supported; apply the page operations first, then sign the resulting PDF');
+        }
+
+        foreach ($this->appendedRevisions as $revision) {
+            foreach ($this->pending->signatureFields as $queued) {
+                if ($revision instanceof AppendedSignature && $revision->fieldName() === $queued['field']->name) {
+                    throw new PdfException("Cannot sign the signature field '{$queued['field']->name}' in the same operation that adds it; save the PDF first, then open it and sign");
+                }
+            }
         }
 
         $builder = $this->revisionBuilder();

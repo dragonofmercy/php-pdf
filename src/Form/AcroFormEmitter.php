@@ -804,7 +804,8 @@ final readonly class AcroFormEmitter
         return IndirectObject::of($widgetRef->objectNumber, 0, $dict);
     }
 
-    private function emitSignatureField(SignatureField $f, PdfReference $widgetRef, float $pageHeightPt, ?PdfReference $sigRef = null): IndirectObject
+    /** Also used by PdfEditor::addSignatureField() to add an empty signature field to an existing PDF. */
+    public function emitSignatureField(SignatureField $f, PdfReference $widgetRef, float $pageHeightPt, ?PdfReference $sigRef = null): IndirectObject
     {
         $flags = 0;
         if ($f->readOnly) {

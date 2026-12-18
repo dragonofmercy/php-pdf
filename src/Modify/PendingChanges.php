@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Modify;
 
+use DragonOfMercy\PhpPdf\Form\SignatureField;
 use DragonOfMercy\PhpPdf\Page;
 
 /**
@@ -37,6 +38,9 @@ final class PendingChanges
     /** @var ?list<int> null = no reorder; a list = the desired order of the surviving pages by original 1-based number. */
     public ?array $reorderedPageOrder = null;
 
+    /** @var list<array{page: int, field: SignatureField}> Empty signature fields to add, on 1-based source page numbers. */
+    public array $signatureFields = [];
+
     public function hasMetadata(): bool
     {
         return $this->title !== null || $this->author !== null || $this->subject !== null
@@ -46,6 +50,6 @@ final class PendingChanges
     public function isEmpty(): bool
     {
         return !$this->hasMetadata() && $this->pages === [] && $this->fieldEdits === [] && !$this->flatten
-            && $this->deletedPageNumbers === [] && $this->reorderedPageOrder === null;
+            && $this->deletedPageNumbers === [] && $this->reorderedPageOrder === null && $this->signatureFields === [];
     }
 }

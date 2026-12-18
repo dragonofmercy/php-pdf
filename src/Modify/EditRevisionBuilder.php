@@ -18,6 +18,7 @@ use DragonOfMercy\PhpPdf\Form\Fill\FormFieldType;
 use DragonOfMercy\PhpPdf\Form\Fill\ResolvedField;
 use DragonOfMercy\PhpPdf\Form\Flatten\FieldFlattener;
 use DragonOfMercy\PhpPdf\Form\Flatten\FlattenTarget;
+use DragonOfMercy\PhpPdf\Form\AcroFormEmitter;
 use DragonOfMercy\PhpPdf\Modify\PageOperations\PageOperationsEmitter;
 use DragonOfMercy\PhpPdf\Reader\DictReader;
 use DragonOfMercy\PhpPdf\Reader\PdfReader;
@@ -27,6 +28,7 @@ use DragonOfMercy\PhpPdf\Signature\Ltv\DssRevision;
 use DragonOfMercy\PhpPdf\Signature\RevisionContext;
 use DragonOfMercy\PhpPdf\Signature\SignatureAppearance;
 use DragonOfMercy\PhpPdf\Signature\SignatureFieldPlan;
+use DragonOfMercy\PhpPdf\Unit;
 use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\HexString;
 use DragonOfMercy\PhpPdf\Writer\Object\IndirectObject;
@@ -52,6 +54,9 @@ final class EditRevisionBuilder
 {
     /** @var list<PdfReference>|null Memoized flattened source page-reference list (the source tree never changes). */
     private ?array $pageReferences = null;
+
+    /** @var list<IndirectObject> The edit revision objects the signing base was built from, so signatures thread onto their latest version. */
+    private array $signingBaseObjects = [];
 
     /**
      * @param list<AppendedRevision|DssRevision> $appendedRevisions queued signatures / timestamps / DSS to stack
@@ -124,6 +129,7 @@ final class EditRevisionBuilder
                 size: $nextNumber,
                 encryptor: $this->encryptor,
             );
+            $this->signingBaseObjects = $newObjects;
             $catalog = $this->latestObject($newObjects, $rootRef->objectNumber)
                 ?? IndirectObject::of($rootRef->objectNumber, 0, $this->reader->catalog());
             $acroForm = $this->latestAcroForm($newObjects);
@@ -272,6 +278,9 @@ final class EditRevisionBuilder
             $nextNumber = $this->emitFlattenedFields($newObjects, $nextNumber, $flattenNames);
         }
 
+        // Last, so the new fields thread onto the page / AcroForm / catalog versions the steps above produced.
+        $nextNumber = $this->emitSignatureFields($newObjects, $nextNumber);
+
         // $nextNumber starts at maxObjectNumber() + 1 and only ever advances
         // (Info/XMP increments + the monotonic page allocator), so it is already
         // the next free object number the revision's xref must announce as /Size.
@@ -303,7 +312,7 @@ final class EditRevisionBuilder
      */
     private function latestAcroForm(array $newObjects): ?IndirectObject
     {
-        $acroRef = $this->reader->catalog()->get(Name::of('AcroForm'));
+        $acroRef = $this->latestCatalogDict($newObjects)->get(Name::of('AcroForm'));
         if ($acroRef instanceof PdfReference) {
             $latest = $this->latestObject($newObjects, $acroRef->objectNumber);
             if ($latest !== null) {
@@ -712,6 +721,109 @@ final class EditRevisionBuilder
     }
 
     /**
+     * Adds the pending empty signature fields: one widget per field, appended to
+     * its page /Annots and to /AcroForm /Fields (created when the PDF has no
+     * form, or when flattening just removed it), with /SigFlags 3.
+     *
+     * @param list<IndirectObject> $newObjects
+     */
+    private function emitSignatureFields(array &$newObjects, int $nextNumber): int
+    {
+        if ($this->pending->signatureFields === []) {
+            return $nextNumber;
+        }
+
+        // PdfEditor works in points, so SignatureField coordinates are points from the page top-left.
+        $emitter = new AcroFormEmitter(Unit::PT);
+        $fieldRefs = [];
+        foreach ($this->pending->signatureFields as ['page' => $pageNumber, 'field' => $field]) {
+            if (in_array($pageNumber, $this->pending->deletedPageNumbers, true)) {
+                throw new PdfException("Cannot add signature field '{$field->name}' on page {$pageNumber}: that page is being deleted");
+            }
+            $source = $this->pageObjectAt($pageNumber - 1);
+            $page = $this->latestObject($newObjects, $source->objectNumber) ?? $source;
+            [$llx, $lly, , $ury] = $this->pageMediaBox($page);
+
+            $ref = PdfReference::to($nextNumber++, 0);
+            $widget = $emitter->emitSignatureField($field, $ref, $ury - $lly)->dictionaryPayload();
+            $rect = $widget->get(Name::of('Rect'));
+            if ($field->visible && $rect instanceof PdfArray && ($llx !== 0.0 || $lly !== 0.0)) {
+                // MediaBox with a non-zero origin: move the box from page space to user space.
+                $shifted = [];
+                foreach ($rect->elements() as $i => $n) {
+                    $shifted[] = PdfNumber::ofFloat(($n instanceof PdfNumber ? (float) $n->value() : 0.0) + ($i % 2 === 0 ? $llx : $lly));
+                }
+                $widget = $widget->withEntry(Name::of('Rect'), PdfArray::of(...$shifted));
+            }
+            $widget = $widget->withEntry(Name::of('P'), PdfReference::to($page->objectNumber, 0));
+            self::putObject($newObjects, IndirectObject::of($ref->objectNumber, 0, $widget));
+
+            $pageDict = $page->dictionaryPayload();
+            $annots = $pageDict->get(Name::of('Annots'));
+            $annots = $annots !== null ? $this->reader->resolve($annots) : null;
+            $annots = $annots instanceof PdfArray ? $annots->elements() : [];
+            self::putObject($newObjects, IndirectObject::of(
+                $page->objectNumber,
+                0,
+                $pageDict->withEntry(Name::of('Annots'), PdfArray::of(...[...$annots, $ref])),
+            ));
+            $fieldRefs[] = $ref;
+        }
+
+        $catalog = $this->latestCatalogDict($newObjects);
+        $acroEntry = $catalog->get(Name::of('AcroForm'));
+        $acroForm = $acroEntry instanceof PdfReference ? $this->latestAcroForm($newObjects) : null;
+        $acroDict = $acroForm?->dictionaryPayload() ?? ($acroEntry instanceof Dictionary ? $acroEntry : Dictionary::empty());
+
+        $fields = $acroDict->get(Name::of('Fields'));
+        $fields = $fields !== null ? $this->reader->resolve($fields) : null;
+        $fields = $fields instanceof PdfArray ? $fields->elements() : [];
+        $sigFlags = $acroDict->get(Name::of('SigFlags'));
+        $sigFlags = $sigFlags !== null ? $this->reader->resolve($sigFlags) : null;
+        $sigFlags = $sigFlags instanceof PdfNumber ? (int) $sigFlags->value() : 0;
+        $acroDict = $acroDict
+            ->withEntry(Name::of('Fields'), PdfArray::of(...[...$fields, ...$fieldRefs]))
+            ->withEntry(Name::of('SigFlags'), PdfNumber::ofInt($sigFlags | 3)); // SignaturesExist | AppendOnly
+
+        if ($acroForm !== null) {
+            $this->guardGenerationZero($acroForm->objectNumber, '/AcroForm');
+            self::putObject($newObjects, IndirectObject::of($acroForm->objectNumber, 0, $acroDict));
+            return $nextNumber;
+        }
+
+        // No form yet (or an inline one): store /AcroForm as a new object and point the catalog at it.
+        $rootRef = $this->reader->trailer()->get(Name::of('Root'));
+        if (!$rootRef instanceof PdfReference) {
+            throw new PdfException('The opened PDF has no indirect /Root reference');
+        }
+        $this->guardGenerationZero($rootRef->objectNumber, '/Root');
+        $acroNumber = $nextNumber++;
+        self::putObject($newObjects, IndirectObject::of($acroNumber, 0, $acroDict));
+        self::putObject($newObjects, IndirectObject::of(
+            $rootRef->objectNumber,
+            0,
+            $catalog->withEntry(Name::of('AcroForm'), PdfReference::to($acroNumber, 0)),
+        ));
+        return $nextNumber;
+    }
+
+    /**
+     * Replaces the object with the same number in $newObjects, or appends it.
+     *
+     * @param list<IndirectObject> $newObjects
+     */
+    private static function putObject(array &$newObjects, IndirectObject $object): void
+    {
+        foreach ($newObjects as $i => $existing) {
+            if ($existing->objectNumber === $object->objectNumber) {
+                $newObjects[$i] = $object;
+                return;
+            }
+        }
+        $newObjects[] = $object;
+    }
+
+    /**
      * The latest catalog dictionary: re-emitted in this revision (e.g. by the
      * metadata path) if present, else the source catalog.
      *
@@ -790,6 +902,10 @@ final class EditRevisionBuilder
         }
         $ref = $refs[$index];
         $this->guardGenerationZero($ref->objectNumber, "page {$index}");
+        $latest = $this->latestObject($this->signingBaseObjects, $ref->objectNumber);
+        if ($latest !== null) {
+            return $latest;
+        }
         $dict = $this->reader->resolve($ref);
         if (!$dict instanceof Dictionary) {
             throw new PdfException("Page object {$ref->objectNumber} does not resolve to a dictionary");
