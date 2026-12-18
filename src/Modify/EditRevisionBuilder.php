@@ -616,6 +616,13 @@ final class EditRevisionBuilder
             $byName[$rf->name] = $rf;
         }
 
+        // /NeedAppearances true means the stored /AP may be stale: regenerate from /V.
+        $acroForm = $this->reader->catalog()->get(Name::of('AcroForm'));
+        $acroForm = $acroForm !== null ? $this->reader->resolve($acroForm) : null;
+        $needAppearances = $acroForm instanceof Dictionary ? $acroForm->get(Name::of('NeedAppearances')) : null;
+        $needAppearances = $needAppearances !== null ? $this->reader->resolve($needAppearances) : null;
+        $regenerateAll = $needAppearances instanceof PdfBoolean && $needAppearances->value();
+
         $targets = [];
         foreach ($flattenNames as $name) {
             $rf = $byName[$name] ?? null;
@@ -627,7 +634,7 @@ final class EditRevisionBuilder
             $value = $filledThisSession
                 ? $this->pending->fieldEdits[$name]
                 : FieldValueDecoder::decode($rf, $this->reader);
-            $targets[] = new FlattenTarget($rf, $value, $filledThisSession);
+            $targets[] = new FlattenTarget($rf, $value, $filledThisSession || $regenerateAll);
         }
 
         $allocate = function () use (&$nextNumber): int {

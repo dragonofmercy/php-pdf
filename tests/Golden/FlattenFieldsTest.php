@@ -9,6 +9,8 @@ use DragonOfMercy\PhpPdf\Form\Checkbox;
 use DragonOfMercy\PhpPdf\Form\TextField;
 use DragonOfMercy\PhpPdf\PdfEditor;
 use DragonOfMercy\PhpPdf\Reader\PdfReader;
+use DragonOfMercy\PhpPdf\Reader\ReadStream;
+use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\ExecutableFinder;
@@ -70,6 +72,39 @@ final class FlattenFieldsTest extends TestCase
         $names = array_map(static fn ($f) => $f->name, $editor2->formFields());
         self::assertContains('agree', $names);
         self::assertNotContains('name', $names, 'flattened field must be gone');
+    }
+
+    public function testFlattenRegeneratesStaleAppearanceWhenNeedAppearancesIsTrue(): void
+    {
+        // Filling generates an /AP showing "Old" and sets /NeedAppearances false.
+        $filler = PdfEditor::fromBytes(self::formBytes());
+        $filler->setField('name', 'Old');
+        $bytes = $filler->output();
+        // Same-length patches keep xref offsets valid: /V becomes "New" (UTF-16BE)
+        // while the /AP still shows "Old", and the form asks viewers to regenerate.
+        $stale = str_replace(
+            ['/V <FEFF004F006C0064>', '/NeedAppearances false'],
+            ['/V <FEFF004E00650077>', '/NeedAppearances true '],
+            $bytes,
+            $count,
+        );
+        self::assertSame(2, $count);
+
+        $editor = PdfEditor::fromBytes($stale);
+        $editor->flattenFields();
+        $reader = PdfReader::fromBytes($editor->output());
+
+        $burned = $reader->page(1)->dict;
+        foreach (['Resources', 'XObject', 'PXFlat0'] as $key) {
+            self::assertInstanceOf(Dictionary::class, $burned);
+            $entry = $burned->get(Name::of($key));
+            self::assertNotNull($entry, "missing /{$key}");
+            $burned = $reader->resolve($entry);
+        }
+        self::assertInstanceOf(ReadStream::class, $burned);
+        $appearance = $reader->decodeStream($burned);
+        self::assertStringContainsString('(New)', $appearance);
+        self::assertStringNotContainsString('(Old)', $appearance);
     }
 
     public function testNeedAppearancesFalseOnPartialFlatten(): void
