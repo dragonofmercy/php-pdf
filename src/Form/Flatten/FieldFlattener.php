@@ -282,7 +282,8 @@ final class FieldFlattener
             $existingNames[$key->value()] = true;
         }
 
-        $content = '';
+        // Closes the q opened before the original content, so its leftover graphics state cannot leak into the burns.
+        $content = "Q\n";
         $counter = 0;
         foreach ($pageBurns as $burn) {
             do {
@@ -298,7 +299,10 @@ final class FieldFlattener
         $burnStreamNumber = $allocate();
         $extraObjects[] = IndirectObject::of($burnStreamNumber, 0, CompressedStream::of($content));
 
-        $newContents = [...$contents, PdfReference::to($burnStreamNumber, 0)];
+        $saveStreamNumber = $allocate();
+        $extraObjects[] = IndirectObject::of($saveStreamNumber, 0, CompressedStream::of("q\n"));
+
+        $newContents = [PdfReference::to($saveStreamNumber, 0), ...$contents, PdfReference::to($burnStreamNumber, 0)];
 
         $updated = $pageDict
             ->withEntry(Name::of('Resources'), $resources->withEntry(Name::of('XObject'), $xobjects))

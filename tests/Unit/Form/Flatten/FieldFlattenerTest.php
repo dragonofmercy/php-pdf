@@ -83,6 +83,39 @@ final class FieldFlattenerTest extends TestCase
         self::assertInstanceOf(Dictionary::class, $resources->get(Name::of('XObject')));
     }
 
+    public function testFlattenIsolatesOriginalPageGraphicsState(): void
+    {
+        $reader = PdfReader::fromBytes(self::checkboxFormBytes());
+        $field = (new FieldTree($reader))->terminalFields()[0];
+        $next = $reader->maxObjectNumber() + 1;
+        $allocate = function () use (&$next): int { return $next++; };
+        $result = (new FieldFlattener($reader, new FieldValueApplier($reader, new MetricsRegistry())))
+            ->flatten([new FlattenTarget($field, true, false)], $allocate);
+
+        $pageObj = self::findPage($result->objects);
+        self::assertNotNull($pageObj);
+        $contents = $pageObj->dictionaryPayload()->get(Name::of('Contents'));
+        self::assertInstanceOf(PdfArray::class, $contents);
+        $refs = $contents->elements();
+        $first = $refs[0];
+        $last = $refs[count($refs) - 1];
+        self::assertInstanceOf(PdfReference::class, $first);
+        self::assertInstanceOf(PdfReference::class, $last);
+
+        $streams = [];
+        foreach ($result->objects as $o) {
+            $payload = $o->payload();
+            if ($payload instanceof CompressedStream) {
+                $streams[$o->objectNumber] = $payload;
+            }
+        }
+        // The original content runs inside q ... Q, so a leftover CTM or color cannot shift the burned widgets.
+        self::assertArrayHasKey($first->objectNumber, $streams);
+        self::assertArrayHasKey($last->objectNumber, $streams);
+        self::assertSame("q\n", self::inflate($streams[$first->objectNumber]));
+        self::assertStringStartsWith("Q\n", self::inflate($streams[$last->objectNumber]));
+    }
+
     /** Inflates the FlateDecode body of a CompressedStream's serialized form. */
     private static function inflate(\DragonOfMercy\PhpPdf\Writer\Object\CompressedStream $stream): string
     {
