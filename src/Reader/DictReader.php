@@ -8,6 +8,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\HexString;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfBoolean;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
@@ -69,6 +70,20 @@ final readonly class DictReader
     {
         $value = self::entry($dict, $key, $resolve);
         return $value instanceof Dictionary ? $value : null;
+    }
+
+    /** @param ?\Closure(PdfObject): PdfObject $resolve */
+    public static function array(Dictionary $dict, string $key, ?\Closure $resolve = null): ?PdfArray
+    {
+        $value = self::entry($dict, $key, $resolve);
+        return $value instanceof PdfArray ? $value : null;
+    }
+
+    /** @param ?\Closure(PdfObject): PdfObject $resolve */
+    public static function bool(Dictionary $dict, string $key, ?\Closure $resolve = null): ?bool
+    {
+        $value = self::entry($dict, $key, $resolve);
+        return $value instanceof PdfBoolean ? $value->value() : null;
     }
 
     /**

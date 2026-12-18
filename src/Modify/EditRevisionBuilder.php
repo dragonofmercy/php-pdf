@@ -37,7 +37,6 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfBoolean;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNull;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
-use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
 use DragonOfMercy\PhpPdf\Writer\Object\TextString;
@@ -627,10 +626,9 @@ final class EditRevisionBuilder
         }
 
         // /NeedAppearances true means the stored /AP may be stale: regenerate from /V.
-        $acroForm = DictReader::dictionary($this->reader->catalog(), 'AcroForm', $this->reader->resolve(...));
-        $needAppearances = $acroForm?->get(Name::of('NeedAppearances'));
-        $needAppearances = $needAppearances !== null ? $this->reader->resolve($needAppearances) : null;
-        $regenerateAll = $needAppearances instanceof PdfBoolean && $needAppearances->value();
+        $resolve = $this->reader->resolve(...);
+        $acroForm = DictReader::dictionary($this->reader->catalog(), 'AcroForm', $resolve);
+        $regenerateAll = $acroForm !== null && DictReader::bool($acroForm, 'NeedAppearances', $resolve) === true;
 
         $targets = [];
         foreach ($flattenNames as $name) {
@@ -758,7 +756,7 @@ final class EditRevisionBuilder
             self::putObject($newObjects, IndirectObject::of($ref->objectNumber, 0, $widget));
 
             $pageDict = $page->dictionaryPayload();
-            $annots = $this->resolvedElements($pageDict, 'Annots');
+            $annots = DictReader::array($pageDict, 'Annots', $this->reader->resolve(...))?->elements() ?? [];
             self::putObject($newObjects, IndirectObject::of(
                 $page->objectNumber,
                 0,
@@ -772,7 +770,7 @@ final class EditRevisionBuilder
         $acroForm = $acroEntry instanceof PdfReference ? $this->latestAcroForm($newObjects) : null;
         $acroDict = $acroForm?->dictionaryPayload() ?? ($acroEntry instanceof Dictionary ? $acroEntry : Dictionary::empty());
 
-        $fields = $this->resolvedElements($acroDict, 'Fields');
+        $fields = DictReader::array($acroDict, 'Fields', $this->reader->resolve(...))?->elements() ?? [];
         $sigFlags = DictReader::int($acroDict, 'SigFlags', $this->reader->resolve(...)) ?? 0;
         $acroDict = $acroDict
             ->withEntry(Name::of('Fields'), PdfArray::of(...[...$fields, ...$fieldRefs]))
@@ -798,18 +796,6 @@ final class EditRevisionBuilder
             $catalog->withEntry(Name::of('AcroForm'), PdfReference::to($acroNumber, 0)),
         ));
         return $nextNumber;
-    }
-
-    /**
-     * The elements of an array entry (resolving a reference to it), or [] when absent.
-     *
-     * @return list<PdfObject>
-     */
-    private function resolvedElements(Dictionary $dict, string $key): array
-    {
-        $value = $dict->get(Name::of($key));
-        $value = $value !== null ? $this->reader->resolve($value) : null;
-        return $value instanceof PdfArray ? $value->elements() : [];
     }
 
     /**
