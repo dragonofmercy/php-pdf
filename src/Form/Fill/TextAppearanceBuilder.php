@@ -35,7 +35,8 @@ final class TextAppearanceBuilder
         // Font size resolution:
         // - Auto-size (size == 0): single-line uses a heuristic that fits the box height with
         //   2pt top+bottom padding, clamped to [4, 12] so very tall or very short boxes still
-        //   produce a legible glyph size; multiline falls back to a fixed 10pt.
+        //   produce a legible glyph size, then shrinks (down to 4pt) so the text fits the width;
+        //   multiline falls back to a fixed 10pt.
         // - Otherwise use the size from the DefaultAppearance string verbatim.
         if ($da->isAutoSize()) {
             $size = $multiline ? 10.0 : max(4.0, min(12.0, $heightPt - 4.0));
@@ -50,9 +51,18 @@ final class TextAppearanceBuilder
             $text = str_replace("\n", ' ', $text);
         }
 
+        $padX = 2.0;
+
+        if ($da->isAutoSize() && !$multiline && $text !== '') {
+            $available = $widthPt - 2.0 * $padX;
+            $measured = $font->measureWidth($text, $size);
+            if ($measured > $available && $measured > 0.0) {
+                $size = max(4.0, $size * $available / $measured);
+            }
+        }
+
         $n = static fn(float $v): string => PdfNumber::ofFloat($v)->toBytes();
 
-        $padX = 2.0;
         // Clip rect: inset by 1 pt on each side.
         $clipW = $widthPt - 2.0;
         $clipH = $heightPt - 2.0;
