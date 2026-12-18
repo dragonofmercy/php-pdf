@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-18
+
 ### Added
 - `PdfEditor::addSignatureField()` adds an empty signature field to a page of an existing PDF, for example before sending it to an e-signature service ([#5](https://github.com/dragonofmercy/php-pdf/pull/5), requested by @samsong).
 
@@ -336,6 +338,7 @@ breaking changes are reserved for a future major version.
 - Byte-identity golden tests for rendered output, with paired `qpdf --check` structural validation.
 - Barcode output cross-validated against zxing-cpp and libdmtx; SVG validated by rendering with pdfium.
 
+[1.13.0]: https://github.com/dragonofmercy/php-pdf/releases/tag/v1.13.0
 [1.12.5]: https://github.com/dragonofmercy/php-pdf/releases/tag/v1.12.5
 [1.12.4]: https://github.com/dragonofmercy/php-pdf/releases/tag/v1.12.4
 [1.12.3]: https://github.com/dragonofmercy/php-pdf/releases/tag/v1.12.3
