@@ -625,11 +625,15 @@ final class PdfEditor
             throw new PdfException('Deleting or reordering pages and signing in the same operation is not supported; apply the page operations first, then sign the resulting PDF');
         }
 
+        $signedNames = [];
         foreach ($this->appendedRevisions as $revision) {
-            foreach ($this->pending->signatureFields as $queued) {
-                if ($revision instanceof AppendedSignature && $revision->fieldName() === $queued['field']->name) {
-                    throw new PdfException("Cannot sign the signature field '{$queued['field']->name}' in the same operation that adds it; save the PDF first, then open it and sign");
-                }
+            if ($revision instanceof AppendedSignature) {
+                $signedNames[$revision->fieldName()] = true;
+            }
+        }
+        foreach ($this->pending->signatureFields as ['field' => $added]) {
+            if (isset($signedNames[$added->name])) {
+                throw new PdfException("Cannot sign the signature field '{$added->name}' in the same operation that adds it; save the PDF first, then open it and sign");
             }
         }
 

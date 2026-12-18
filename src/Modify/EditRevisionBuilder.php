@@ -37,6 +37,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfBoolean;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNull;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
 use DragonOfMercy\PhpPdf\Writer\Object\TextString;
@@ -626,9 +627,8 @@ final class EditRevisionBuilder
         }
 
         // /NeedAppearances true means the stored /AP may be stale: regenerate from /V.
-        $acroForm = $this->reader->catalog()->get(Name::of('AcroForm'));
-        $acroForm = $acroForm !== null ? $this->reader->resolve($acroForm) : null;
-        $needAppearances = $acroForm instanceof Dictionary ? $acroForm->get(Name::of('NeedAppearances')) : null;
+        $acroForm = DictReader::dictionary($this->reader->catalog(), 'AcroForm', $this->reader->resolve(...));
+        $needAppearances = $acroForm?->get(Name::of('NeedAppearances'));
         $needAppearances = $needAppearances !== null ? $this->reader->resolve($needAppearances) : null;
         $regenerateAll = $needAppearances instanceof PdfBoolean && $needAppearances->value();
 
@@ -742,26 +742,23 @@ final class EditRevisionBuilder
             }
             $source = $this->pageObjectAt($pageNumber - 1);
             $page = $this->latestObject($newObjects, $source->objectNumber) ?? $source;
-            [$llx, $lly, , $ury] = $this->pageMediaBox($page);
-
             $ref = PdfReference::to($nextNumber++, 0);
-            $widget = $emitter->emitSignatureField($field, $ref, $ury - $lly)->dictionaryPayload();
-            $rect = $widget->get(Name::of('Rect'));
-            if ($field->visible && $rect instanceof PdfArray && ($llx !== 0.0 || $lly !== 0.0)) {
-                // MediaBox with a non-zero origin: move the box from page space to user space.
-                $shifted = [];
-                foreach ($rect->elements() as $i => $n) {
-                    $shifted[] = PdfNumber::ofFloat(($n instanceof PdfNumber ? (float) $n->value() : 0.0) + ($i % 2 === 0 ? $llx : $lly));
-                }
-                $widget = $widget->withEntry(Name::of('Rect'), PdfArray::of(...$shifted));
+            $widget = $emitter->emitSignatureField($field, $ref, 0.0)->dictionaryPayload()
+                ->withEntry(Name::of('P'), PdfReference::to($page->objectNumber, 0));
+            if ($field->visible) {
+                // Placed against the MediaBox, which may not start at the origin.
+                [$llx, , , $ury] = $this->pageMediaBox($page);
+                $widget = $widget->withEntry(Name::of('Rect'), PdfArray::of(
+                    PdfNumber::ofFloat($llx + $field->x),
+                    PdfNumber::ofFloat($ury - $field->y - $field->height),
+                    PdfNumber::ofFloat($llx + $field->x + $field->width),
+                    PdfNumber::ofFloat($ury - $field->y),
+                ));
             }
-            $widget = $widget->withEntry(Name::of('P'), PdfReference::to($page->objectNumber, 0));
             self::putObject($newObjects, IndirectObject::of($ref->objectNumber, 0, $widget));
 
             $pageDict = $page->dictionaryPayload();
-            $annots = $pageDict->get(Name::of('Annots'));
-            $annots = $annots !== null ? $this->reader->resolve($annots) : null;
-            $annots = $annots instanceof PdfArray ? $annots->elements() : [];
+            $annots = $this->resolvedElements($pageDict, 'Annots');
             self::putObject($newObjects, IndirectObject::of(
                 $page->objectNumber,
                 0,
@@ -775,12 +772,8 @@ final class EditRevisionBuilder
         $acroForm = $acroEntry instanceof PdfReference ? $this->latestAcroForm($newObjects) : null;
         $acroDict = $acroForm?->dictionaryPayload() ?? ($acroEntry instanceof Dictionary ? $acroEntry : Dictionary::empty());
 
-        $fields = $acroDict->get(Name::of('Fields'));
-        $fields = $fields !== null ? $this->reader->resolve($fields) : null;
-        $fields = $fields instanceof PdfArray ? $fields->elements() : [];
-        $sigFlags = $acroDict->get(Name::of('SigFlags'));
-        $sigFlags = $sigFlags !== null ? $this->reader->resolve($sigFlags) : null;
-        $sigFlags = $sigFlags instanceof PdfNumber ? (int) $sigFlags->value() : 0;
+        $fields = $this->resolvedElements($acroDict, 'Fields');
+        $sigFlags = DictReader::int($acroDict, 'SigFlags', $this->reader->resolve(...)) ?? 0;
         $acroDict = $acroDict
             ->withEntry(Name::of('Fields'), PdfArray::of(...[...$fields, ...$fieldRefs]))
             ->withEntry(Name::of('SigFlags'), PdfNumber::ofInt($sigFlags | 3)); // SignaturesExist | AppendOnly
@@ -805,6 +798,18 @@ final class EditRevisionBuilder
             $catalog->withEntry(Name::of('AcroForm'), PdfReference::to($acroNumber, 0)),
         ));
         return $nextNumber;
+    }
+
+    /**
+     * The elements of an array entry (resolving a reference to it), or [] when absent.
+     *
+     * @return list<PdfObject>
+     */
+    private function resolvedElements(Dictionary $dict, string $key): array
+    {
+        $value = $dict->get(Name::of($key));
+        $value = $value !== null ? $this->reader->resolve($value) : null;
+        return $value instanceof PdfArray ? $value->elements() : [];
     }
 
     /**
