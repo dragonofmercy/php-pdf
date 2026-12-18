@@ -19,13 +19,13 @@ use PHPUnit\Framework\TestCase;
 #[Group('conformance')]
 final class VeraPdfUa1Test extends TestCase
 {
-    private const string JAVA = 'C:\\tmp\\pdfa\\jdk-21.0.11+10-jre\\bin\\java.exe';
-    private const string JAR = 'C:\\tmp\\pdfa\\verapdf-cli.jar';
+    private const string JAVA = 'C:/Temp/PhpPdf/pdfa/jdk-21.0.11+10-jre/bin/java.exe';
+    private const string JAR = 'C:/Temp/PhpPdf/pdfa/verapdf-cli.jar';
 
     public function testUaDocumentIsPdfUa1Compliant(): void
     {
         if (!is_file(self::JAVA) || !is_file(self::JAR)) {
-            self::markTestSkipped('veraPDF oracle not installed (C:\\tmp\\pdfa).');
+            self::markTestSkipped('veraPDF oracle not installed (C:/Temp/PhpPdf/pdfa).');
         }
 
         $pdf = TaggingGoldenTest::buildUaDocument()->output();
@@ -46,7 +46,7 @@ final class VeraPdfUa1Test extends TestCase
     public function testUaLinksDocumentIsPdfUa1Compliant(): void
     {
         if (!is_file(self::JAVA) || !is_file(self::JAR)) {
-            self::markTestSkipped('veraPDF oracle not installed (C:\\tmp\\pdfa).');
+            self::markTestSkipped('veraPDF oracle not installed (C:/Temp/PhpPdf/pdfa).');
         }
 
         $pdf = TaggingGoldenTest::buildUaLinksDocument()->output();
@@ -67,7 +67,7 @@ final class VeraPdfUa1Test extends TestCase
     public function testUaMarkdownLinksDocumentIsPdfUa1Compliant(): void
     {
         if (!is_file(self::JAVA) || !is_file(self::JAR)) {
-            self::markTestSkipped('veraPDF oracle not installed (C:\\tmp\\pdfa).');
+            self::markTestSkipped('veraPDF oracle not installed (C:/Temp/PhpPdf/pdfa).');
         }
 
         $pdf = TaggingGoldenTest::buildUaMarkdownLinks()->output();
@@ -88,7 +88,7 @@ final class VeraPdfUa1Test extends TestCase
     public function testUaImageLinksDocumentIsPdfUa1Compliant(): void
     {
         if (!is_file(self::JAVA) || !is_file(self::JAR)) {
-            self::markTestSkipped('veraPDF oracle not installed (C:\\tmp\\pdfa).');
+            self::markTestSkipped('veraPDF oracle not installed (C:/Temp/PhpPdf/pdfa).');
         }
 
         $pdf = TaggingGoldenTest::buildUaImageLinks()->output();
@@ -109,7 +109,7 @@ final class VeraPdfUa1Test extends TestCase
     public function testPdfA2aUaDocumentIsPdfUa1Compliant(): void
     {
         if (!is_file(self::JAVA) || !is_file(self::JAR)) {
-            self::markTestSkipped('veraPDF oracle not installed (C:\\tmp\\pdfa).');
+            self::markTestSkipped('veraPDF oracle not installed (C:/Temp/PhpPdf/pdfa).');
         }
 
         $pdf = PdfA2aUaTest::buildDocument()->output();

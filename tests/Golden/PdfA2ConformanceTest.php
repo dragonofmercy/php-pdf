@@ -24,8 +24,8 @@ use Symfony\Component\Process\Process;
 #[Group('conformance')]
 final class PdfA2ConformanceTest extends TestCase
 {
-    private const string JAVA = 'C:/tmp/pdfa/jdk-21.0.11+10-jre/bin/java.exe';
-    private const string JAR = 'C:/tmp/pdfa/verapdf-cli.jar';
+    private const string JAVA = 'C:/Temp/PhpPdf/pdfa/jdk-21.0.11+10-jre/bin/java.exe';
+    private const string JAR = 'C:/Temp/PhpPdf/pdfa/verapdf-cli.jar';
     private const string FONTS_DIR = __DIR__ . '/assets/fonts';
 
     /**

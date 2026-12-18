@@ -156,7 +156,7 @@ final class FlattenFieldsTest extends TestCase
         if ($python === null) {
             self::markTestSkipped('python not on PATH; cross-tool pikepdf anchor skipped');
         }
-        $pikepdfPath = getenv('PHPPDF_PIKEPDF_PATH') ?: 'C:/tmp/pyenc';
+        $pikepdfPath = getenv('PHPPDF_PIKEPDF_PATH') ?: 'C:/Temp/PhpPdf/pyenc';
         if (!is_dir($pikepdfPath)) {
             self::markTestSkipped("pikepdf install absent at {$pikepdfPath}; cross-tool anchor skipped");
         }

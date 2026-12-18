@@ -65,7 +65,7 @@ final class PdfEditorEncryptedRoundtripTest extends TestCase
         $path = self::DIR . $file;
         if (!is_file($path)) {
             self::markTestSkipped(
-                "encryption fixture {$file} absent; regenerate with pikepdf (C:/tmp/encrypt.py) to run this case",
+                "encryption fixture {$file} absent; regenerate with pikepdf (C:/Temp/PhpPdf/encrypt/encrypt.py) to run this case",
             );
         }
 
@@ -105,7 +105,7 @@ final class PdfEditorEncryptedRoundtripTest extends TestCase
         if ($python === null) {
             self::markTestSkipped('python not on PATH; cross-tool pikepdf anchor skipped');
         }
-        $pikepdfPath = getenv('PHPPDF_PIKEPDF_PATH') ?: 'C:/tmp/pyenc';
+        $pikepdfPath = getenv('PHPPDF_PIKEPDF_PATH') ?: 'C:/Temp/PhpPdf/pyenc';
         if (!is_dir($pikepdfPath)) {
             self::markTestSkipped("pikepdf install absent at {$pikepdfPath}; cross-tool anchor skipped");
         }

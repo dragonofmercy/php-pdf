@@ -60,7 +60,7 @@ final class PdfReaderDecryptFixturesTest extends TestCase
         $path = self::DIR . $file;
         if (!is_file($path)) {
             self::markTestSkipped(
-                "legacy encryption fixture {$file} absent; regenerate with pikepdf (C:/tmp/encrypt.py) to run this case",
+                "legacy encryption fixture {$file} absent; regenerate with pikepdf (C:/Temp/PhpPdf/encrypt/encrypt.py) to run this case",
             );
         }
 
