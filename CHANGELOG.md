@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `flattenFields()` now shows the current field values on forms that ask viewers to redraw their fields: before, it could burn an outdated appearance that showed an old value or nothing at all ([#5](https://github.com/dragonofmercy/php-pdf/pull/5), thanks @samsong).
+- Flattened fields no longer end up shifted or recolored on pages whose own content leaves a transform or color active ([#5](https://github.com/dragonofmercy/php-pdf/pull/5)).
+- Text fields with an automatic font size now shrink long values to fit the field width instead of cutting them off at the right edge, both when filling and when flattening ([#5](https://github.com/dragonofmercy/php-pdf/pull/5)).
+
 ## [1.12.5] - 2026-10-27
 
 ### Fixed
