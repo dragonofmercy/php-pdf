@@ -91,6 +91,10 @@ composer check   # PHPStan (level max) + PHPUnit
 
 See the [Contributing](https://github.com/dragonofmercy/php-pdf/wiki/Contributing) wiki page for coding conventions, golden fixture workflow, and how to add new features.
 
+## AI disclaimer
+
+This application is developed with the help of Claude Code, an AI coding assistant. I decide what gets built and review the changes, and every feature is tested by hand by me before it is released.
+
 ## License
 
 MIT - see [LICENSE](LICENSE).
