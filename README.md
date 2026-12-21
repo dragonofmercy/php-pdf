@@ -93,7 +93,7 @@ See the [Contributing](https://github.com/dragonofmercy/php-pdf/wiki/Contributin
 
 ## AI disclaimer
 
-This application is developed with the help of Claude Code, an AI coding assistant. I decide what gets built and review the changes, and every feature is tested by hand by me before it is released.
+This package is developed with the help of Claude Code, an AI coding assistant. I decide what gets built and review the changes, and every feature is tested by hand by me before it is released.
 
 ## License
 
