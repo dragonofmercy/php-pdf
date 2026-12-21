@@ -109,7 +109,8 @@ final readonly class PngMetadata
             $i = $payloadStart + $chunkLen + 4;
         }
 
-        if ($width === null || $height === null || $bitDepth === null || $colorTypeValue === null) {
+        // IHDR sets width, height, bit depth and color type together
+        if ($width === null) {
             throw new PdfException('PNG missing IHDR chunk (corrupt file)');
         }
 

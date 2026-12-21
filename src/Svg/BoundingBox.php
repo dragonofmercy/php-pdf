@@ -103,7 +103,7 @@ final readonly class BoundingBox
                 $maxY = $maxY === null ? $py : max($maxY, $py);
             }
         }
-        if ($minX === null || $minY === null || $maxX === null || $maxY === null) {
+        if ($minX === null) {
             return new self(0.0, 0.0, 0.0, 0.0);
         }
         return new self($minX, $minY, $maxX - $minX, $maxY - $minY);

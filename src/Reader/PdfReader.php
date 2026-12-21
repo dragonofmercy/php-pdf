@@ -33,7 +33,8 @@ final class PdfReader
     private readonly string $headerVersion;
     private readonly XrefData $xref;
     private readonly StreamDecoder $decoder;
-    private readonly ObjectParser $objectParser;
+    // not readonly: PHPStan 2.4 treats the resolve(...) callback handed to it in the constructor as a read before init
+    private ObjectParser $objectParser;
     /** @var array<int, PdfObject> */
     private array $cache = [];
     /** @var array<int, true> */
@@ -59,7 +60,7 @@ final class PdfReader
         $this->headerVersion = preg_match('/^%PDF-(\d+\.\d+)/', substr($bytes, $headerAt, 16), $match) === 1 ? $match[1] : '1.4';
         $this->xref = (new XrefReader($bytes, $headerAt))->read();
         $this->decoder = new StreamDecoder();
-        $this->objectParser = new ObjectParser(new Lexer($bytes), fn (PdfReference $ref): PdfObject => $this->resolve($ref));
+        $this->objectParser = new ObjectParser(new Lexer($bytes), $this->resolve(...));
         if ($this->xref->trailer->get(Name::of('Encrypt')) !== null) {
             $this->setUpDecryption($password);
         }

@@ -923,7 +923,7 @@ final class Page
                 //  so a non-null $columnLayout implies a non-null $document)
                 $stepPt = $columnLayout->stepPt;
                 $topMarginY = $this->fromPt($columnLayout->topPt);
-                $finalPage = $this;
+                $finalPage = null;
                 $onPageBreak = function () use ($bodyFont, $bodySize, $topMarginY, $startIndex, $stepPt, $document, &$finalPage): array {
                     $page = $this->advanceColumnFlow();
                     $page->setFont($bodyFont, $bodySize);
@@ -933,6 +933,7 @@ final class Page
                 };
 
                 $consumedHeight = $renderer->render($ast, $style, $x, $y, $width, $this, BreakMode::FLOW, false, $onPageBreak, direction: $direction);
+                $finalPage ??= $this;
                 $finalStartTop = $finalPage === $this ? $y : $this->fromPt($columnLayout->topPt);
                 $this->advanceMarkdownCursor($finalPage, $ln, $x, $y, $width, $consumedHeight, $finalStartTop);
                 $document->recordColumnBottomPt($this->toPt($finalStartTop) + $this->toPt($consumedHeight));
@@ -942,7 +943,7 @@ final class Page
                 // the document top margin.
                 // ($document is non-null here: $flowing = ($document !== null) && ...)
                 $topMarginY = $document->margins()->top;
-                $finalPage = $this;
+                $finalPage = null;
                 $onPageBreak = function () use ($bodyFont, $bodySize, $topMarginY, $document, &$finalPage): array {
                     $newPage = $document->addPage();
                     $newPage->setFont($bodyFont, $bodySize);
@@ -951,6 +952,7 @@ final class Page
                 };
 
                 $consumedHeight = $renderer->render($ast, $style, $x, $y, $width, $this, BreakMode::FLOW, false, $onPageBreak, direction: $direction);
+                $finalPage ??= $this;
 
                 // Advance the cursor on the final page (where the last line landed).
                 $this->advanceMarkdownCursor($finalPage, $ln, $x, $y, $width, $consumedHeight, $finalPage === $this ? $y : $document->margins()->top);

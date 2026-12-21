@@ -57,13 +57,15 @@ final readonly class XrefStreamWriter
 
         ksort($offsets);
         $rows = '';
-        $index = [];
+        $index = []; // first object number of each contiguous run => run length
+        $runStart = 0;
         $previousNumber = null;
         foreach ($offsets as $number => $offset) {
             if ($previousNumber === null || $number !== $previousNumber + 1) {
-                $index[] = [$number, 0];
+                $runStart = $number;
+                $index[$runStart] = 0;
             }
-            $index[count($index) - 1][1]++;
+            $index[$runStart]++;
             $previousNumber = $number;
             $rows .= chr(1)
                 . pack('N', $offset)
@@ -75,7 +77,7 @@ final readonly class XrefStreamWriter
         }
 
         $indexNumbers = [];
-        foreach ($index as [$start, $count]) {
+        foreach ($index as $start => $count) {
             $indexNumbers[] = PdfNumber::ofInt($start);
             $indexNumbers[] = PdfNumber::ofInt($count);
         }

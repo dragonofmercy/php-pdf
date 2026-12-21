@@ -193,9 +193,7 @@ final class MarkerPositioner
                     $sx = $kx[$subpathStartIndex];
                     $sy = $ky[$subpathStartIndex];
                     $angle = self::angleDeg($sx - $cx, $sy - $cy);
-                    if ($kx !== []) {
-                        $kOut[count($kOut) - 1] = $angle;
-                    }
+                    $kOut[count($kOut) - 1] = $angle;
                     $kIn[$subpathStartIndex] = $angle;
                     $cx = $sx;
                     $cy = $sy;
