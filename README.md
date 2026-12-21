@@ -84,7 +84,7 @@ The library source lives under `build/`. To get started:
 
 ```bash
 git clone https://github.com/dragonofmercy/php-pdf.git
-cd php-pdf/build
+cd php-pdf
 composer install
 composer check   # PHPStan (level max) + PHPUnit
 ```
