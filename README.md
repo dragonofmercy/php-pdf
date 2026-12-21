@@ -10,7 +10,7 @@
 [![License](https://badgen.net/packagist/license/dragonofmercy/phppdf)](LICENSE)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/dragonofmercy)
 
-Modern PHP 8.4 library for PDF generation. Pure PHP, no external runtime dependencies beyond the standard `mbstring`, `openssl`, and `zlib` extensions.
+Modern PHP library for PDF generation, for PHP 8.4 and later (tested on 8.4, 8.5 and 8.6). Pure PHP, no external runtime dependencies beyond the standard `mbstring`, `openssl`, and `zlib` extensions.
 
 > **Status:** stable (1.0). The public API follows [semantic versioning](https://semver.org/); breaking changes are reserved for the next major version. See [CHANGELOG.md](CHANGELOG.md).
 
