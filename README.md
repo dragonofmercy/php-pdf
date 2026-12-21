@@ -80,7 +80,7 @@ Full usage documentation lives in the [wiki](https://github.com/dragonofmercy/ph
 
 ## Development
 
-The library source lives under `build/`. To get started:
+To get started:
 
 ```bash
 git clone https://github.com/dragonofmercy/php-pdf.git
