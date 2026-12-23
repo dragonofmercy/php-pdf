@@ -1,16 +1,20 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/dragonofmercy/php-pdf/main/.github/og-image.png" alt="phppdf - modern PHP 8.4 library for PDF generation" width="100%">
+  <img src="https://raw.githubusercontent.com/dragonofmercy/php-pdf/main/.github/logo.svg" alt="PhpPdf logo" width="96" height="96">
 </p>
 
-# phppdf
+<h1 align="center">PhpPdf</h1>
 
-[![Latest Version](https://badgen.net/packagist/v/dragonofmercy/phppdf)](https://packagist.org/packages/dragonofmercy/phppdf)
-[![Total Downloads](https://badgen.net/packagist/dt/dragonofmercy/phppdf)](https://packagist.org/packages/dragonofmercy/phppdf)
-[![PHP Version](https://badgen.net/packagist/php/dragonofmercy/phppdf?icon=php)](https://www.php.net/)
-[![License](https://badgen.net/packagist/license/dragonofmercy/phppdf)](LICENSE)
-[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/dragonofmercy)
+<p align="center">Modern PHP library for PDF generation.</p>
 
-Modern PHP library for PDF generation, for PHP 8.4 and later (tested on 8.4, 8.5 and 8.6). Pure PHP, no external runtime dependencies beyond the standard `mbstring`, `openssl`, and `zlib` extensions.
+<p align="center">
+  <a href="https://packagist.org/packages/dragonofmercy/phppdf"><img src="https://badgen.net/packagist/v/dragonofmercy/phppdf" alt="Latest Version"></a>
+  <a href="https://packagist.org/packages/dragonofmercy/phppdf"><img src="https://badgen.net/packagist/dt/dragonofmercy/phppdf" alt="Total Downloads"></a>
+  <a href="https://www.php.net/"><img src="https://badgen.net/packagist/php/dragonofmercy/phppdf?icon=php" alt="PHP Version"></a>
+  <a href="LICENSE"><img src="https://badgen.net/packagist/license/dragonofmercy/phppdf" alt="License"></a>
+  <a href="https://ko-fi.com/dragonofmercy"><img src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=kofi&amp;logoColor=white" alt="Ko-fi"></a>
+</p>
+
+For PHP 8.4 and later (tested on 8.4, 8.5 and 8.6). Pure PHP, no external runtime dependencies beyond the standard `mbstring`, `openssl`, and `zlib` extensions.
 
 > **Status:** stable (1.0). The public API follows [semantic versioning](https://semver.org/); breaking changes are reserved for the next major version. See [CHANGELOG.md](CHANGELOG.md).
 
