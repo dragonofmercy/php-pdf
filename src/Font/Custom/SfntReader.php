@@ -153,15 +153,19 @@ final class SfntReader
      */
     public static function loca(string $locaBytes, int $base, int $indexToLocFormat, int $numGlyphs): array
     {
+        [$format, $size, $scale] = $indexToLocFormat === 0 ? ['n*', 2, 2] : ['N*', 4, 1];
+        $length = ($numGlyphs + 1) * $size;
+        $raw = substr($locaBytes, $base, $length);
+        $values = strlen($raw) === $length ? unpack($format, $raw) : false;
+        if ($values === false) {
+            throw new PdfException("Truncated 'loca' table: expected {$length} bytes, got " . strlen($raw));
+        }
         $offsets = [];
-        if ($indexToLocFormat === 0) {
-            for ($i = 0; $i <= $numGlyphs; $i++) {
-                $offsets[] = self::u16($locaBytes, $base + $i * 2) * 2;
+        foreach ($values as $value) {
+            if (!is_int($value)) {
+                throw new PdfException("Cannot read 'loca' offsets");
             }
-        } else {
-            for ($i = 0; $i <= $numGlyphs; $i++) {
-                $offsets[] = self::u32($locaBytes, $base + $i * 4);
-            }
+            $offsets[] = $value * $scale;
         }
         return $offsets;
     }

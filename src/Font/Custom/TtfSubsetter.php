@@ -33,7 +33,6 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
  */
 final class TtfSubsetter
 {
-    private const int HEAD_CHECKSUM_ADJUSTMENT_OFFSET = 8;
     private const int HHEA_NUMBER_OF_HMETRICS_OFFSET = 34;
     private const int POST_HEADER_LENGTH = 32;
     private const string POST_VERSION_3 = "\x00\x03\x00\x00";
@@ -68,7 +67,6 @@ final class TtfSubsetter
 
         $head = SfntReader::extractTable($ttf, 'head', $context);
         $head = substr_replace($head, pack('n', 1), SfntReader::HEAD_INDEX_TO_LOC_FORMAT_OFFSET, 2);
-        $head = substr_replace($head, "\x00\x00\x00\x00", self::HEAD_CHECKSUM_ADJUSTMENT_OFFSET, 4);
 
         $hhea = SfntReader::extractTable($ttf, 'hhea', $context);
         $origNumberOfHMetrics = SfntReader::u16($hhea, self::HHEA_NUMBER_OF_HMETRICS_OFFSET);
@@ -97,9 +95,11 @@ final class TtfSubsetter
                 $tables[$tag] = SfntReader::extractTable($ttf, $tag, $context);
             }
         }
-        ksort($tables);
 
-        return ['bytes' => self::assemble($tables), 'newGidByOldGid' => $newGidByOldGid];
+        return [
+            'bytes' => SfntWriter::assemble(SfntWriter::VERSION_TRUETYPE, $tables, $context),
+            'newGidByOldGid' => $newGidByOldGid,
+        ];
     }
 
     /**
@@ -141,65 +141,5 @@ final class TtfSubsetter
             }
         }
         return $out;
-    }
-
-    /**
-     * @param array<string, string> $tables tag => unpadded table bytes, sorted by tag
-     */
-    private static function assemble(array $tables): string
-    {
-        $numTables = count($tables);
-        $pow = 1;
-        $sel = 0;
-        while ($pow * 2 <= $numTables) {
-            $pow *= 2;
-            $sel++;
-        }
-        $offsetTable = "\x00\x01\x00\x00"
-            . pack('n', $numTables)
-            . pack('n', $pow * 16)
-            . pack('n', $sel)
-            . pack('n', $numTables * 16 - $pow * 16);
-
-        $running = 12 + $numTables * 16;
-        $headOffset = 0;
-        $directory = '';
-        $body = '';
-        foreach ($tables as $tag => $data) {
-            $padded = $data . str_repeat("\x00", (4 - strlen($data) % 4) % 4);
-            $directory .= $tag
-                . pack('N', self::checksum($padded))
-                . pack('N', $running)
-                . pack('N', strlen($data));
-            if ($tag === 'head') {
-                $headOffset = $running;
-            }
-            $body .= $padded;
-            $running += strlen($padded);
-        }
-
-        $file = $offsetTable . $directory . $body;
-
-        $adjustment = (0xB1B0AFBA - self::checksum($file)) & 0xFFFFFFFF;
-        return substr_replace(
-            $file,
-            pack('N', $adjustment),
-            $headOffset + self::HEAD_CHECKSUM_ADJUSTMENT_OFFSET,
-            4,
-        );
-    }
-
-    private static function checksum(string $bytes): int
-    {
-        $pad = (4 - strlen($bytes) % 4) % 4;
-        $words = unpack('N*', $bytes . str_repeat("\x00", $pad));
-        if ($words === false) {
-            throw new PdfException('Checksum failed: cannot unpack table bytes');
-        }
-        $sum = 0;
-        foreach ($words as $w) {
-            $sum += is_int($w) ? $w : 0;
-        }
-        return $sum & 0xFFFFFFFF;
     }
 }

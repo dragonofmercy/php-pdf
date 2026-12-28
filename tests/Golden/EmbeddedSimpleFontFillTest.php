@@ -7,11 +7,10 @@ namespace DragonOfMercy\PhpPdf\Tests\Golden;
 use DragonOfMercy\PhpPdf\PdfEditor;
 use DragonOfMercy\PhpPdf\Reader\PdfReader;
 use DragonOfMercy\PhpPdf\Reader\ReadStream;
+use DragonOfMercy\PhpPdf\Tests\Support\AppearanceStream;
 use DragonOfMercy\PhpPdf\Tests\Support\Qpdf;
-use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
-use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -36,47 +35,7 @@ final class EmbeddedSimpleFontFillTest extends TestCase
 
         $reader = PdfReader::fromBytes($filled);
 
-        // Walk /AcroForm /Fields to find the widget and its /AP /N stream.
-        $catalog = $reader->catalog();
-        $acroFormRaw = $catalog->get(Name::of('AcroForm'));
-        self::assertNotNull($acroFormRaw, '/AcroForm must exist in filled PDF catalog');
-
-        $acroForm = $reader->resolve($acroFormRaw);
-        self::assertInstanceOf(Dictionary::class, $acroForm);
-
-        $fieldsRaw = $acroForm->get(Name::of('Fields'));
-        self::assertNotNull($fieldsRaw, '/AcroForm must have /Fields');
-        $fields = $reader->resolve($fieldsRaw);
-        self::assertInstanceOf(PdfArray::class, $fields, '/AcroForm /Fields must resolve to an array');
-
-        // Collect the appearance stream content from the first widget that has /AP /N
-        $apContent = null;
-        foreach ($fields->elements() as $fieldRef) {
-            $field = $reader->resolve($fieldRef);
-            if (!$field instanceof Dictionary) {
-                continue;
-            }
-            $apRaw = $field->get(Name::of('AP'));
-            if ($apRaw === null) {
-                continue;
-            }
-            $ap = $reader->resolve($apRaw);
-            if (!$ap instanceof Dictionary) {
-                continue;
-            }
-            $nRaw = $ap->get(Name::of('N'));
-            if ($nRaw === null) {
-                continue;
-            }
-            $n = $reader->resolve($nRaw);
-            if (!$n instanceof ReadStream) {
-                continue;
-            }
-            $decoded = $reader->decodeStream($n);
-            $apContent = $decoded;
-            break;
-        }
-
+        $apContent = AppearanceStream::first($reader);
         self::assertNotNull($apContent, 'Filled field must have an /AP /N appearance stream');
 
         // The appearance stream must select the embedded font with its alias and size.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Tests\Unit\Font\Custom;
 
+use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Font\Custom\SfntReader;
 use PHPUnit\Framework\TestCase;
 
@@ -40,5 +41,12 @@ final class SfntReaderTest extends TestCase
         $this->expectExceptionMessage('sfnt table directory truncated in ctx');
         // numTables = 5 but no directory bytes follow
         SfntReader::directory("\x00\x01\x00\x00" . "\x00\x05" . "\x00\x00\x00\x00", 'ctx');
+    }
+
+    public function testLocaRejectsTruncatedTable(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage("Truncated 'loca' table: expected 8 bytes, got 6");
+        SfntReader::loca("\x00\x00\x00\x05\x00\x05", 0, 0, 3);
     }
 }

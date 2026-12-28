@@ -9,8 +9,8 @@ use DragonOfMercy\PhpPdf\Font\Custom\TtfParser;
 use DragonOfMercy\PhpPdf\PdfEditor;
 use DragonOfMercy\PhpPdf\Reader\PdfReader;
 use DragonOfMercy\PhpPdf\Reader\ReadStream;
+use DragonOfMercy\PhpPdf\Tests\Support\AppearanceStream;
 use DragonOfMercy\PhpPdf\Tests\Support\Qpdf;
-use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
 use PHPUnit\Framework\TestCase;
@@ -39,7 +39,7 @@ final class EmbeddedCompositeFontFillTest extends TestCase
 
         $reader = PdfReader::fromBytes($filled);
 
-        $apContent = self::firstAppearanceStream($reader);
+        $apContent = AppearanceStream::first($reader);
         self::assertNotNull($apContent, 'Filled field must have an /AP /N appearance stream');
 
         // The appearance stream must select the embedded Type0 font.
@@ -142,7 +142,7 @@ final class EmbeddedCompositeFontFillTest extends TestCase
         $parsed = TtfParser::parse($ttfBytes, 'FreeSans');
         $expectedHex = sprintf('<%04X%04X>', $parsed->cmap[0x48], $parsed->cmap[0x69]);
 
-        $apContent = self::firstAppearanceStream(PdfReader::fromBytes($filled));
+        $apContent = AppearanceStream::first(PdfReader::fromBytes($filled));
         self::assertNotNull($apContent);
         self::assertStringContainsString($expectedHex . ' Tj', $apContent);
     }
@@ -154,45 +154,5 @@ final class EmbeddedCompositeFontFillTest extends TestCase
         $this->expectException(PdfException::class);
         $this->expectExceptionMessage('U+005A');
         PdfEditor::fromBytes($src)->setField('textfield', 'Z')->output();
-    }
-
-    private static function firstAppearanceStream(PdfReader $reader): ?string
-    {
-        $catalog = $reader->catalog();
-        $acroFormRaw = $catalog->get(Name::of('AcroForm'));
-        self::assertNotNull($acroFormRaw, '/AcroForm must exist in filled PDF catalog');
-
-        $acroForm = $reader->resolve($acroFormRaw);
-        self::assertInstanceOf(Dictionary::class, $acroForm);
-
-        $fieldsRaw = $acroForm->get(Name::of('Fields'));
-        self::assertNotNull($fieldsRaw, '/AcroForm must have /Fields');
-        $fields = $reader->resolve($fieldsRaw);
-        self::assertInstanceOf(PdfArray::class, $fields, '/AcroForm /Fields must resolve to an array');
-
-        foreach ($fields->elements() as $fieldRef) {
-            $field = $reader->resolve($fieldRef);
-            if (!$field instanceof Dictionary) {
-                continue;
-            }
-            $apRaw = $field->get(Name::of('AP'));
-            if ($apRaw === null) {
-                continue;
-            }
-            $ap = $reader->resolve($apRaw);
-            if (!$ap instanceof Dictionary) {
-                continue;
-            }
-            $nRaw = $ap->get(Name::of('N'));
-            if ($nRaw === null) {
-                continue;
-            }
-            $n = $reader->resolve($nRaw);
-            if (!$n instanceof ReadStream) {
-                continue;
-            }
-            return $reader->decodeStream($n);
-        }
-        return null;
     }
 }
