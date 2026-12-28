@@ -10,8 +10,10 @@ use DragonOfMercy\PhpPdf\Font\Custom\Utf8;
 
 /**
  * AppearanceFont for an embedded Type0 (Identity-H, CIDFontType2) font reused
- * from the source /DR. CID == GID under Identity-H + Identity CIDToGIDMap, so
- * widths come from the parsed font program and show-text is 2-byte GID hex.
+ * from the source /DR. {@see CompositeFontDictReader} hands over the font keyed by
+ * CID (CID == GID under an Identity CIDToGIDMap, rekeyed through a CIDToGIDMap
+ * stream otherwise), so widths come from the parsed font program and show-text
+ * is 2-byte CID hex.
  *
  * @internal
  */

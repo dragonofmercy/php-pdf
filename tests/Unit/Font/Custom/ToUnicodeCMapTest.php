@@ -67,4 +67,13 @@ final class ToUnicodeCMapTest extends TestCase
         $cmap = ToUnicodeCMap::generate($this->makeFont([0xab => 200]));
         self::assertStringContainsString('<00C8> <00AB>', $cmap);
     }
+
+    public function testRestrictsEntriesToGivenCids(): void
+    {
+        $cmap = ToUnicodeCMap::generate($this->makeFont([0x41 => 36, 0x42 => 37, 0x43 => 38]), [0, 37]);
+
+        self::assertStringContainsString("1 beginbfchar\n<0025> <0042>\nendbfchar", $cmap);
+        self::assertStringNotContainsString('<0024>', $cmap);
+        self::assertStringNotContainsString('<0026>', $cmap);
+    }
 }

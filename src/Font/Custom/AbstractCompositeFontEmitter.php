@@ -19,6 +19,8 @@ use DragonOfMercy\PhpPdf\Writer\Object\RawValue;
  * The Type0 dict, FontDescriptor and ToUnicode CMap are byte-identical between
  * the two paths; only the descendant CIDFont subtype, the CIDToGIDMap presence
  * and the FontFile key/stream differ, expressed here as small overridables.
+ * /W and ToUnicode list only the CIDs embedded in the subset when the caller
+ * passes them, so their size follows the document, not the font.
  *
  * Em-space metrics are scaled to PDF's 1000-unit em via round(v * 1000 / unitsPerEm).
  *
@@ -29,7 +31,7 @@ abstract class AbstractCompositeFontEmitter
     /** CIDFontType2 for TrueType outlines, CIDFontType0 for CFF outlines. */
     abstract protected function cidFontSubtype(): string;
 
-    /** TrueType subsets embed an explicit identity CIDToGIDMap; CFF does not. */
+    /** TrueType subsets embed an explicit CIDToGIDMap (Identity or a stream); CFF does not. */
     abstract protected function hasCidToGidMap(): bool;
 
     /** FontFile2 for TrueType, FontFile3 for OpenType/CFF. */
@@ -49,8 +51,17 @@ abstract class AbstractCompositeFontEmitter
             ->withEntry(Name::of('ToUnicode'), PdfReference::to($toUnicodeId, 0));
     }
 
-    final protected function buildCidFont(ParsedTtf $font, Name $baseFont, int $descriptorId): Dictionary
-    {
+    /**
+     * @param list<int> $presentGids CIDs embedded in the subset; [] lists every glyph of the font in /W
+     * @param int|null $cidToGidMapId object number of the /CIDToGIDMap stream; null means /Identity
+     */
+    final protected function buildCidFont(
+        ParsedTtf $font,
+        Name $baseFont,
+        int $descriptorId,
+        array $presentGids = [],
+        ?int $cidToGidMapId = null,
+    ): Dictionary {
         $cidSystemInfo = Dictionary::empty()
             ->withEntry(Name::of('Registry'), PdfString::of('Adobe'))
             ->withEntry(Name::of('Ordering'), PdfString::of('Identity'))
@@ -64,10 +75,14 @@ abstract class AbstractCompositeFontEmitter
             ->withEntry(Name::of('FontDescriptor'), PdfReference::to($descriptorId, 0));
 
         if ($this->hasCidToGidMap()) {
-            $cidFont = $cidFont->withEntry(Name::of('CIDToGIDMap'), Name::of('Identity'));
+            $cidFont = $cidFont->withEntry(
+                Name::of('CIDToGIDMap'),
+                $cidToGidMapId === null ? Name::of('Identity') : PdfReference::to($cidToGidMapId, 0),
+            );
         }
 
-        return $cidFont->withEntry(Name::of('W'), RawValue::of(CidWidthsArray::generate($font)));
+        $widths = CidWidthsArray::generate($font, $presentGids === [] ? null : $presentGids);
+        return $cidFont->withEntry(Name::of('W'), RawValue::of($widths));
     }
 
     final protected function buildDescriptor(ParsedTtf $font, Name $baseFont, int $fontFileId, ?int $cidSetId = null): Dictionary
@@ -106,10 +121,10 @@ abstract class AbstractCompositeFontEmitter
     /**
      * Builds the /CIDSet stream a PDF/A-1 conforming file requires (ISO 19005-1
      * 6.3.5): a bit string where bit i (MSB-first) is set when CID i is present
-     * in the embedded subset. Identity ordering means CID == GID, so the present
-     * GIDs map directly to set bits.
+     * in the embedded subset. CIDs are the original GIDs (Identity-H), also when
+     * the subset renumbers its glyphs through a /CIDToGIDMap stream.
      *
-     * @param list<int> $presentGids GIDs embedded in the subset (must include 0)
+     * @param list<int> $presentGids CIDs (original GIDs) embedded in the subset (must include 0)
      */
     final protected function buildCidSet(array $presentGids): FontStream
     {
@@ -134,11 +149,38 @@ abstract class AbstractCompositeFontEmitter
         return new FontStream($dict, $this->deflate($bytes, 'CIDSet'));
     }
 
-    final protected function buildToUnicode(ParsedTtf $font): FontStream
+    /**
+     * Builds the /CIDToGIDMap stream of a renumbered TrueType subset (ISO 32000-1
+     * 9.7.4.2): the glyph index for CID n is the big-endian uint16 at byte 2n.
+     * CIDs that are not embedded map to GID 0 (.notdef).
+     *
+     * @param array<int, int> $newGidByCid CID (original GID) => GID in the subset
+     * @throws PdfException when the map is empty
+     */
+    final protected function buildCidToGidMap(array $newGidByCid): FontStream
     {
+        if ($newGidByCid === []) {
+            throw new PdfException('Cannot build a /CIDToGIDMap stream from an empty CID map');
+        }
+        $gids = array_fill(0, max(array_keys($newGidByCid)) + 1, 0);
+        foreach ($newGidByCid as $cid => $gid) {
+            $gids[$cid] = $gid;
+        }
+
         $dict = Dictionary::empty()
             ->withEntry(Name::of('Filter'), Name::of('FlateDecode'));
-        return new FontStream($dict, $this->deflate(ToUnicodeCMap::generate($font), 'ToUnicode CMap'));
+        return new FontStream($dict, $this->deflate(pack('n*', ...$gids), 'CIDToGIDMap'));
+    }
+
+    /**
+     * @param list<int> $presentGids CIDs embedded in the subset; [] maps every glyph of the font
+     */
+    final protected function buildToUnicode(ParsedTtf $font, array $presentGids = []): FontStream
+    {
+        $cmap = ToUnicodeCMap::generate($font, $presentGids === [] ? null : $presentGids);
+        $dict = Dictionary::empty()
+            ->withEntry(Name::of('Filter'), Name::of('FlateDecode'));
+        return new FontStream($dict, $this->deflate($cmap, 'ToUnicode CMap'));
     }
 
     final protected function deflate(string $data, string $what): string

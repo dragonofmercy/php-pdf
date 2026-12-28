@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Tests\Golden;
 
 use DragonOfMercy\PhpPdf\Font\Custom\CompositeFontEmitter;
+use DragonOfMercy\PhpPdf\Font\Custom\GlyphClosure;
 use DragonOfMercy\PhpPdf\Font\Custom\SubsettedFont;
 use DragonOfMercy\PhpPdf\Font\Custom\TtfParser;
+use DragonOfMercy\PhpPdf\Font\Custom\TtfSubsetter;
 
 /**
  * Builds a minimal source PDF whose /AcroForm /DR /Font /F1 is an embedded
@@ -24,10 +26,15 @@ use DragonOfMercy\PhpPdf\Font\Custom\TtfParser;
  *   obj 8  - FontFile2 stream (FreeSans.ttf bytes, /Filter /FlateDecode)
  *   obj 9  - ToUnicode CMap stream
  *   obj 10 - AcroForm dict (indirect, required by flattenFields())
+ *   obj 11 - CIDToGIDMap stream (only with $renumberedSubset)
  *
  * Path (a): drives CompositeFontEmitter::emit() with the full (non-subsetted)
  * TTF bytes so no subsetting step is required. The IndirectObjects returned by
  * emit() are serialized via IndirectObject::toBytes().
+ *
+ * Path (b), $renumberedSubset: embeds the compact subset the document writer
+ * produces for the glyphs of "Hi" (renumbered GIDs behind a /CIDToGIDMap
+ * stream), so filling must map codepoints back to the original-GID CIDs.
  */
 final class CompositeEmbeddedFontFixtureBuilder
 {
@@ -37,7 +44,7 @@ final class CompositeEmbeddedFontFixtureBuilder
      * Returns the bytes of a self-contained PDF with an embedded FreeSans Type0
      * field. PdfReader::fromBytes() must accept the result without error.
      */
-    public static function build(): string
+    public static function build(bool $renumberedSubset = false): string
     {
         $ttfBytes = file_get_contents(self::FONT_PATH);
         if ($ttfBytes === false) {
@@ -49,6 +56,16 @@ final class CompositeEmbeddedFontFixtureBuilder
         // Use the full TTF as-is (no subsetting). The PostScript name carries no
         // subset-tag prefix so the BaseFont is simply /FreeSans in the dict tree.
         $subset = new SubsettedFont($ttfBytes, $parsed->postScriptName);
+        $presentGids = [];
+        $cidToGidMapId = null;
+        if ($renumberedSubset) {
+            $used = [$parsed->cmap[0x48] => true, $parsed->cmap[0x69] => true];
+            $closure = GlyphClosure::expand($ttfBytes, $used, 'FreeSans');
+            $result = TtfSubsetter::subset($ttfBytes, $closure, $parsed->cmap, 'FreeSans');
+            $subset = new SubsettedFont($result['bytes'], $parsed->postScriptName, $result['newGidByOldGid']);
+            $presentGids = array_keys($result['newGidByOldGid']);
+            $cidToGidMapId = 11;
+        }
 
         // Object numbers:
         //   1 = Catalog, 2 = Pages, 3 = Page, 4 = Field
@@ -69,6 +86,9 @@ final class CompositeEmbeddedFontFixtureBuilder
             $descriptorId,
             $fontFileId,
             $toUnicodeId,
+            $presentGids,
+            null,
+            $cidToGidMapId,
         );
 
         // Serialize each emitted IndirectObject in order.
@@ -134,23 +154,23 @@ final class CompositeEmbeddedFontFixtureBuilder
         $body .= "   /NeedAppearances true >>\n";
         $body .= "endobj\n";
 
-        // Cross-reference table (11 entries: free entry 0 + objs 1..10)
+        $offsets = [$off1, $off2, $off3, $off4, $off5, $off6, $off7, $off8, $off9, $off10];
+        if (isset($emitted['cidToGidMap'])) {
+            $offsets[] = strlen($body);
+            $body .= $emitted['cidToGidMap']->toBytes();
+        }
+        $size = count($offsets) + 1;
+
+        // Cross-reference table (free entry 0 + objs 1..10, plus obj 11 for a renumbered subset)
         $xrefOffset = strlen($body);
         $body .= "xref\n";
-        $body .= "0 11\n";
+        $body .= "0 {$size}\n";
         $body .= "0000000000 65535 f \n";
-        $body .= self::xrefEntry($off1);
-        $body .= self::xrefEntry($off2);
-        $body .= self::xrefEntry($off3);
-        $body .= self::xrefEntry($off4);
-        $body .= self::xrefEntry($off5);
-        $body .= self::xrefEntry($off6);
-        $body .= self::xrefEntry($off7);
-        $body .= self::xrefEntry($off8);
-        $body .= self::xrefEntry($off9);
-        $body .= self::xrefEntry($off10);
+        foreach ($offsets as $offset) {
+            $body .= self::xrefEntry($offset);
+        }
 
-        $body .= "trailer\n<< /Size 11 /Root 1 0 R >>\n";
+        $body .= "trailer\n<< /Size {$size} /Root 1 0 R >>\n";
         $body .= "startxref\n{$xrefOffset}\n%%EOF\n";
 
         return $body;
