@@ -24,7 +24,8 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
  * Supported configuration:
  * - /Encoding must be /Identity-H (no other CMaps supported)
  * - /DescendantFonts first element must be a CIDFontType2 (CFF CIDFontType0 not supported)
- * - /CIDToGIDMap must be absent or the name /Identity (stream remapping not supported)
+ * - /CIDToGIDMap must be absent, the name /Identity or a stream; with a stream the
+ *   returned ParsedTtf is translated into CID space (cmap and widths keyed by CID)
  * - /FontDescriptor /FontFile2 must be present and parseable as a TrueType program
  *
  * @internal
@@ -69,13 +70,16 @@ final class CompositeFontDictReader
             ));
         }
 
-        // /CIDToGIDMap: if present must be the name Identity (stream remapping not supported)
+        // /CIDToGIDMap: absent or the name Identity (CID == GID), or a stream (renumbered subset)
+        $cidByGid = null;
         $cidToGidEntry = $cidFontObj->get(Name::of('CIDToGIDMap'));
         if ($cidToGidEntry !== null) {
             $cidToGid = $resolve($cidToGidEntry);
-            if (!$cidToGid instanceof Name || $cidToGid->value() !== 'Identity') {
+            if ($cidToGid instanceof ReadStream) {
+                $cidByGid = self::invertCidToGidMap($reader->decodeStream($cidToGid));
+            } elseif (!$cidToGid instanceof Name || $cidToGid->value() !== 'Identity') {
                 throw new PdfException(sprintf(
-                    "Field '%s': Type0 font /CIDToGIDMap must be absent or the name Identity (stream remapping not supported)",
+                    "Field '%s': Type0 font /CIDToGIDMap must be absent, the name Identity or a stream",
                     $fieldName,
                 ));
             }
@@ -102,9 +106,69 @@ final class CompositeFontDictReader
         $fontBytes = $reader->decodeStream($fontFile2);
 
         try {
-            return TtfParser::parse($fontBytes, "field '{$fieldName}'");
+            $ttf = TtfParser::parse($fontBytes, "field '{$fieldName}'");
         } catch (PdfException $e) {
             throw new PdfException(sprintf("Field '%s': embedded font program could not be parsed: %s", $fieldName, $e->getMessage()), 0, $e);
         }
+        return $cidByGid === null ? $ttf : self::toCidSpace($ttf, $cidByGid);
+    }
+
+    /**
+     * Inverts a /CIDToGIDMap stream (big-endian uint16 GID for CID n at byte 2n) into
+     * GID => CID. When several CIDs share a GID the lowest CID wins; CIDs mapped to
+     * GID 0 (.notdef) are skipped except CID 0 itself.
+     *
+     * @return array<int, int>
+     */
+    private static function invertCidToGidMap(string $bytes): array
+    {
+        $gids = unpack('n*', substr($bytes, 0, strlen($bytes) - strlen($bytes) % 2));
+        $cidByGid = [];
+        foreach ($gids === false ? [] : $gids as $index => $gid) {
+            $cid = $index - 1;
+            if (is_int($gid) && ($gid !== 0 || $cid === 0) && !isset($cidByGid[$gid])) {
+                $cidByGid[$gid] = $cid;
+            }
+        }
+        return $cidByGid;
+    }
+
+    /**
+     * Rekeys the cmap and the advance widths from embedded GIDs to the CIDs that select
+     * them, so the appearance font can keep emitting "CID == key" under Identity-H.
+     * Glyphs that no CID reaches are dropped.
+     *
+     * @param array<int, int> $cidByGid
+     */
+    private static function toCidSpace(ParsedTtf $ttf, array $cidByGid): ParsedTtf
+    {
+        $cmap = [];
+        foreach ($ttf->cmap as $codepoint => $gid) {
+            if (isset($cidByGid[$gid])) {
+                $cmap[$codepoint] = $cidByGid[$gid];
+            }
+        }
+        $widths = [];
+        foreach ($ttf->advanceWidthsByGid as $gid => $width) {
+            if (isset($cidByGid[$gid])) {
+                $widths[$cidByGid[$gid]] = $width;
+            }
+        }
+        return new ParsedTtf(
+            bytes: $ttf->bytes,
+            postScriptName: $ttf->postScriptName,
+            unitsPerEm: $ttf->unitsPerEm,
+            ascent: $ttf->ascent,
+            descent: $ttf->descent,
+            capHeight: $ttf->capHeight,
+            xHeight: $ttf->xHeight,
+            bbox: $ttf->bbox,
+            italicAngle: $ttf->italicAngle,
+            weight: $ttf->weight,
+            flags: $ttf->flags,
+            cmap: $cmap,
+            advanceWidthsByGid: $widths,
+            outlineFormat: $ttf->outlineFormat,
+        );
     }
 }

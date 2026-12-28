@@ -6,6 +6,8 @@ namespace DragonOfMercy\PhpPdf\Tests\Unit\Page;
 
 use DragonOfMercy\PhpPdf\Document;
 use DragonOfMercy\PhpPdf\Font;
+use DragonOfMercy\PhpPdf\Reader\PdfReader;
+use DragonOfMercy\PhpPdf\Reader\ReadStream;
 use DragonOfMercy\PhpPdf\Text\Direction;
 use DragonOfMercy\PhpPdf\Unit;
 use PHPUnit\Framework\TestCase;
@@ -22,7 +24,15 @@ final class CellRendererDirectionTest extends TestCase
         $page->cell(x: 20, y: 20, w: 80, h: 10, text: "\u{05D0}\u{05D1}\u{05D2}");
         $pdf = $doc->output();
 
-        self::assertStringContainsString('Tj', $pdf);
+        // The page content stream is Flate-compressed: inspect it decoded, not the raw file bytes.
+        $reader = PdfReader::fromBytes($pdf);
+        $content = '';
+        foreach ($reader->page(1)->contents as $ref) {
+            $stream = $reader->resolve($ref);
+            self::assertInstanceOf(ReadStream::class, $stream);
+            $content .= $reader->decodeStream($stream);
+        }
+        self::assertStringContainsString('Tj', $content);
         self::assertGreaterThan(800, strlen($pdf));
     }
 

@@ -21,9 +21,10 @@ use DragonOfMercy\PhpPdf\Writer\Object\IndirectObject;
  * Emits the indirect objects for embedded, subsetted custom fonts.
  *
  * For each registered custom font: computes the used-glyph closure, subsets the
- * outlines (CFF or TrueType, GID-preserving), derives the deterministic subset
- * tag, and delegates to the matching font emitter. Emits five objects per font
- * (type0, cidFont, descriptor, fontFile, toUnicode) in that order.
+ * outlines (CFF GID-preserving, TrueType renumbered behind a /CIDToGIDMap
+ * stream), derives the deterministic subset tag, and delegates to the matching
+ * font emitter. Emits five objects per font (type0, cidFont, descriptor,
+ * fontFile, toUnicode) in that order, then the optional cidSet and cidToGidMap.
  *
  * @internal
  */
@@ -34,9 +35,9 @@ final readonly class SubsettedFontObjectsEmitter
     }
 
     /**
-     * @param list<array{ParsedTtf, CustomFontKey, int, int, int, int, int, ?int}> $customEmissions
-     *        each tuple is [parsedTtf, key, type0Id, cidFontId, descriptorId, fontFileId, toUnicodeId, cidSetId];
-     *        the trailing cidSetId is non-null only when PDF/A-1 requires a /CIDSet stream.
+     * @param list<array{ParsedTtf, CustomFontKey, int, int, int, int, int, ?int, ?int}> $customEmissions
+     *        each tuple is [parsedTtf, key, type0Id, cidFontId, descriptorId, fontFileId, toUnicodeId, cidSetId, cidToGidMapId];
+     *        cidSetId is non-null only when PDF/A-1 requires a /CIDSet stream, cidToGidMapId only for TrueType outlines.
      * @return list<IndirectObject>
      */
     public function emit(array $customEmissions): array
@@ -50,7 +51,7 @@ final readonly class SubsettedFontObjectsEmitter
         $otfEmitter = new OpenTypeFontEmitter();
         $cffSubsetter = new CffOpenTypeSubsetter();
 
-        foreach ($customEmissions as [$parsed, $key, $t0, $cf, $desc, $ff, $tu, $cidSetId]) {
+        foreach ($customEmissions as [$parsed, $key, $t0, $cf, $desc, $ff, $tu, $cidSetId, $cidToGidMapId]) {
             $context = $parsed->postScriptName;
             $used = $this->glyphUsage->usedGids($key->toRegistryKey());
             if ($parsed->outlineFormat === OutlineFormat::Cff) {
@@ -66,14 +67,15 @@ final readonly class SubsettedFontObjectsEmitter
                 $subset = new SubsettedFont($subsetBytes, $tag . '+' . $context);
                 $emitted = $otfEmitter->emit($parsed, $subset, $t0, $cf, $desc, $ff, $tu, $sortedGids, $cidSetId);
             } else {
-                // TrueType outlines: GID-preserving subset + derived tag (Phase 3b path).
+                // TrueType outlines: compact subset (glyphs renumbered 0..n-1) + derived tag.
+                // Content streams keep the original GIDs as CIDs; the map becomes /CIDToGIDMap.
                 $closure = GlyphClosure::expand($parsed->bytes, $used, $context);
                 $sortedGids = array_keys($closure);
                 sort($sortedGids); // makes tag derivation independent of GlyphClosure's internal insertion order
-                $subsetBytes = TtfSubsetter::subset($parsed->bytes, $closure, $context);
+                $result = TtfSubsetter::subset($parsed->bytes, $closure, $parsed->cmap, $context);
                 $tag = SubsetTag::derive($context, $sortedGids);
-                $subset = new SubsettedFont($subsetBytes, $tag . '+' . $context);
-                $emitted = $ttfEmitter->emit($parsed, $subset, $t0, $cf, $desc, $ff, $tu, $sortedGids, $cidSetId);
+                $subset = new SubsettedFont($result['bytes'], $tag . '+' . $context, $result['newGidByOldGid']);
+                $emitted = $ttfEmitter->emit($parsed, $subset, $t0, $cf, $desc, $ff, $tu, $sortedGids, $cidSetId, $cidToGidMapId);
             }
             $objects[] = $emitted['type0'];
             $objects[] = $emitted['cidFont'];
@@ -82,6 +84,9 @@ final readonly class SubsettedFontObjectsEmitter
             $objects[] = $emitted['toUnicode'];
             if (isset($emitted['cidSet'])) {
                 $objects[] = $emitted['cidSet'];
+            }
+            if (isset($emitted['cidToGidMap'])) {
+                $objects[] = $emitted['cidToGidMap'];
             }
         }
 

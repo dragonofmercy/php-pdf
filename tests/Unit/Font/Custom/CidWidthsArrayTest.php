@@ -66,4 +66,17 @@ final class CidWidthsArrayTest extends TestCase
         ], unitsPerEm: 2048));
         self::assertSame('[0 3 500]', $w);
     }
+
+    public function testRestrictsToGivenCids(): void
+    {
+        $w = CidWidthsArray::generate($this->makeFont([
+            0 => 500, 10 => 600, 11 => 700, 12 => 800, 40 => 900,
+        ]), [0, 11, 12]);
+        self::assertSame('[0 [500] 11 [700 800]]', $w);
+    }
+
+    public function testRestrictingToNoKnownCidYieldsEmptyArray(): void
+    {
+        self::assertSame('[]', CidWidthsArray::generate($this->makeFont([10 => 600]), [99]));
+    }
 }

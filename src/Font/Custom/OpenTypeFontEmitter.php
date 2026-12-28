@@ -43,7 +43,7 @@ final class OpenTypeFontEmitter extends AbstractCompositeFontEmitter
     }
 
     /**
-     * @param list<int> $presentGids GIDs embedded in the subset, used to build the optional /CIDSet
+     * @param list<int> $presentGids GIDs embedded in the subset: restricts /W and ToUnicode, builds the optional /CIDSet
      * @return array{type0: IndirectObject, cidFont: IndirectObject, descriptor: IndirectObject, fontFile: IndirectObject, toUnicode: IndirectObject, cidSet?: IndirectObject}
      */
     public function emit(
@@ -61,10 +61,10 @@ final class OpenTypeFontEmitter extends AbstractCompositeFontEmitter
 
         $objects = [
             'type0' => IndirectObject::of($type0Id, 0, $this->buildType0($baseFont, $cidFontId, $toUnicodeId)),
-            'cidFont' => IndirectObject::of($cidFontId, 0, $this->buildCidFont($font, $baseFont, $descriptorId)),
+            'cidFont' => IndirectObject::of($cidFontId, 0, $this->buildCidFont($font, $baseFont, $descriptorId, $presentGids)),
             'descriptor' => IndirectObject::of($descriptorId, 0, $this->buildDescriptor($font, $baseFont, $fontFileId, $cidSetId)),
             'fontFile' => IndirectObject::of($fontFileId, 0, $this->buildFontFile($subset)),
-            'toUnicode' => IndirectObject::of($toUnicodeId, 0, $this->buildToUnicode($font)),
+            'toUnicode' => IndirectObject::of($toUnicodeId, 0, $this->buildToUnicode($font, $presentGids)),
         ];
         if ($cidSetId !== null) {
             $objects['cidSet'] = IndirectObject::of($cidSetId, 0, $this->buildCidSet($presentGids));

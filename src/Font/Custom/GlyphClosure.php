@@ -17,11 +17,11 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
  */
 final class GlyphClosure
 {
-    private const int ARG_1_AND_2_ARE_WORDS = 0x0001;
-    private const int WE_HAVE_A_SCALE = 0x0008;
-    private const int MORE_COMPONENTS = 0x0020;
-    private const int WE_HAVE_AN_X_AND_Y_SCALE = 0x0040;
-    private const int WE_HAVE_A_TWO_BY_TWO = 0x0080;
+    public const int ARG_1_AND_2_ARE_WORDS = 0x0001;
+    public const int WE_HAVE_A_SCALE = 0x0008;
+    public const int MORE_COMPONENTS = 0x0020;
+    public const int WE_HAVE_AN_X_AND_Y_SCALE = 0x0040;
+    public const int WE_HAVE_A_TWO_BY_TWO = 0x0080;
 
     /**
      * @param array<int, true> $usedGids

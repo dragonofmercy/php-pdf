@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Tests\Unit\Font\Custom;
 
+use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Font\Custom\CompositeFontEmitter;
 use DragonOfMercy\PhpPdf\Font\Custom\ParsedTtf;
 use DragonOfMercy\PhpPdf\Font\Custom\SubsettedFont;
@@ -78,5 +79,40 @@ final class CompositeFontEmitterTest extends TestCase
         self::assertStringContainsString('/CIDToGIDMap /Identity', $bytes);
         self::assertStringContainsString('/W ', $bytes);
         self::assertStringContainsString('12 0 R', $bytes);
+    }
+
+    public function testRenumberedSubsetReferencesAndEmitsCidToGidMapStream(): void
+    {
+        $subset = new SubsettedFont(str_repeat("\x01", 128), 'ABCDEF+FreeSans', [0 => 0, 36 => 1, 37 => 2]);
+        $result = (new CompositeFontEmitter())->emit(
+            $this->ttf(), $subset, 10, 11, 12, 13, 14, presentGids: [0, 36, 37], cidToGidMapId: 15,
+        );
+
+        self::assertStringContainsString('/CIDToGIDMap 15 0 R', $result['cidFont']->toBytes());
+        $map = $result['cidToGidMap'] ?? null;
+        self::assertNotNull($map);
+        self::assertSame(15, $map->objectNumber);
+        $stream = $map->toBytes();
+        $body = substr($stream, strpos($stream, "stream\n") + 7, -strlen("\nendstream"));
+        $expected = array_fill(0, 38, 0);
+        $expected[36] = 1;
+        $expected[37] = 2;
+        self::assertSame(pack('n*', ...$expected), gzuncompress($body));
+    }
+
+    public function testRenumberedSubsetWithoutMapObjectNumberThrows(): void
+    {
+        $subset = new SubsettedFont(str_repeat("\x01", 128), 'ABCDEF+FreeSans', [0 => 0, 36 => 1]);
+
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('CIDToGIDMap');
+        (new CompositeFontEmitter())->emit($this->ttf(), $subset, 10, 11, 12, 13, 14, presentGids: [0, 36]);
+    }
+
+    public function testWidthsAreRestrictedToPresentGids(): void
+    {
+        $result = (new CompositeFontEmitter())->emit($this->ttf(), $this->subset(), 10, 11, 12, 13, 14, presentGids: [0, 37]);
+
+        self::assertStringContainsString('/W [0 [500] 37 [580]]', $result['cidFont']->toBytes());
     }
 }
