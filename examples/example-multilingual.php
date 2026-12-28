@@ -72,7 +72,7 @@ $page->setXY(20, $page->getY() + 8);
 $page->markdown(<<<'MD'
     Lorem ipsum dolor sit amet, consectetur adipiscing elit. Ut enim ad minim
     veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea
-    commodo consequat. *Λορεμ ιπσυμ δολορ σιτ αμετ* — *Лорем ипсум долор сит амет.*
+    commodo consequat. *Λορεμ ιπσυμ δολορ σιτ αμετ* - *Лорем ипсум долор сит амет.*
     MD, width: 170.0);
 
 $path = __DIR__ . '/example-multilingual.pdf';

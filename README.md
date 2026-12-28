@@ -28,7 +28,7 @@ A quick tour - each feature has a full guide in the [wiki](#documentation).
 - 📐 **Coordinates** - millimetres by default (origin top-left), or PDF points via `Unit::PT`.
 - ✏️ **Graphics** - lines, rectangles, circles, paths, fill / stroke, dashes, caps / joins, transforms.
 - 🔤 **Text** - the 12 standard fonts, multi-line, configurable leading, full Western Latin, exact width measurement.
-- 🔡 **Custom fonts** - register TrueType / OpenType families with full Unicode (Latin / Greek / Cyrillic / CJK), selectable text, automatic glyph subsetting.
+- 🔡 **Custom fonts** - register TrueType / OpenType families with full Unicode (Latin / Greek / Cyrillic / CJK), selectable text, automatic compact subsetting (only the characters used are embedded).
 - 📦 **Cells** - text boxes with borders, fill, padding, alignment (left / center / right / justify), word-wrap, three width-fit modes.
 - 🖼️ **Images** - JPEG, PNG (all color types, transparency), and WebP (lossy / lossless / alpha, decoded via ext-imagick or ext-gd), embedded once and placed anywhere.
 - 🎨 **SVG** - fully vector: shapes, paths, gradients, patterns, clipping, masks, CSS styling, selectable `<text>` / `<textPath>`, pure-PHP `<filter>`.

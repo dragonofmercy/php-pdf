@@ -13,14 +13,18 @@ namespace DragonOfMercy\PhpPdf\Font\Custom;
  * well-formed sfnt that {@see TtfParser} (and the form-fill reader) can parse.
  *
  * Emits a (3,1) format 4 subtable for BMP codepoints, plus a (3,10) format 12
- * subtable when a supplementary-plane codepoint is kept. Runs of consecutive
- * codepoints with consecutive GIDs share one segment / group.
+ * subtable when a supplementary-plane codepoint is kept. Format 12 stands alone
+ * when the BMP runs overflow format 4. Runs of consecutive codepoints with
+ * consecutive GIDs share one segment / group.
  *
  * @internal
  */
 final class SubsetCmapTable
 {
     private const int BMP_LAST = 0xFFFF;
+
+    /** Format 4 stores its length (16 + 8 per segment, final segment included) as a uint16. */
+    private const int FORMAT_4_MAX_RUNS = 8188;
 
     /**
      * @param array<int, int> $cmap unicode codepoint => original GID
@@ -37,8 +41,10 @@ final class SubsetCmapTable
         ksort($kept);
 
         $bmp = array_filter($kept, static fn (int $cp): bool => $cp < self::BMP_LAST, ARRAY_FILTER_USE_KEY);
-        $subtables = [[3, 1, self::format4($bmp)]];
-        if (count($bmp) !== count($kept)) {
+        $bmpRuns = self::runs($bmp);
+        $fitsFormat4 = count($bmpRuns) <= self::FORMAT_4_MAX_RUNS;
+        $subtables = $fitsFormat4 ? [[3, 1, self::format4($bmpRuns)]] : [];
+        if (!$fitsFormat4 || count($bmp) !== count($kept)) {
             $subtables[] = [3, 10, self::format12($kept)];
         }
 
@@ -71,11 +77,10 @@ final class SubsetCmapTable
     }
 
     /**
-     * @param array<int, int> $bmp codepoint (< 0xFFFF) => GID, ascending
+     * @param list<array{int, int, int}> $runs BMP runs from {@see runs()}
      */
-    private static function format4(array $bmp): string
+    private static function format4(array $runs): string
     {
-        $runs = self::runs($bmp);
         $runs[] = [self::BMP_LAST, self::BMP_LAST, 0]; // mandatory final segment, maps 0xFFFF to .notdef
 
         $segCount = count($runs);

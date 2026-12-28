@@ -42,6 +42,28 @@ final class SubsetCmapTableTest extends TestCase
         ]);
     }
 
+    public function testFallsBackToFormat12WhenRunsOverflowFormat4(): void
+    {
+        // Every other codepoint: one run each. 8188 runs is the most a uint16 length can describe.
+        $cmap = [];
+        for ($gid = 1; $gid <= 8189; $gid++) {
+            $cmap[0x100 + 2 * $gid] = $gid;
+        }
+        $gids = range(0, 8189);
+
+        $overflowing = SubsetCmapTable::build($cmap, $gids);
+        self::assertSame(1, SfntReader::u16($overflowing, 2));
+        $sub = SfntReader::u32($overflowing, 8);
+        self::assertSame(12, SfntReader::u16($overflowing, $sub));
+        self::assertSame(8189, SfntReader::u32($overflowing, $sub + 12));
+
+        unset($gids[8189]);
+        $fitting = SubsetCmapTable::build($cmap, $gids);
+        $sub = SfntReader::u32($fitting, 8);
+        self::assertSame(4, SfntReader::u16($fitting, $sub));
+        self::assertSame(strlen($fitting) - $sub, SfntReader::u16($fitting, $sub + 2));
+    }
+
     public function testEmptySubsetStillProducesAValidFormat4Subtable(): void
     {
         $table = SubsetCmapTable::build([0x41 => 36], [0 => 0]);

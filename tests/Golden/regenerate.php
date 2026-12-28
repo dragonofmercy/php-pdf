@@ -372,7 +372,7 @@ $doc->save($fixturesDir . '/barcode/2d/qr-v40.pdf');
 echo "Regenerated barcode/2d/qr-v40.pdf\n";
 
 // Fixture 12: page with custom TTF (Phase 3a)
-$fontsDir = $fixturesDir . '/fonts';
+$fontsDir = __DIR__ . '/assets/fonts';
 if (is_file($fontsDir . '/FreeSans.ttf') && is_file($fontsDir . '/FreeSansBold.ttf')) {
     $doc = new Document(Unit::PT);
     $doc->registerFontFamily(
