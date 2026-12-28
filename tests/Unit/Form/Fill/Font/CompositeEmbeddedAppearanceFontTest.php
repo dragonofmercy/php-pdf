@@ -7,6 +7,7 @@ namespace DragonOfMercy\PhpPdf\Tests\Unit\Form\Fill\Font;
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Font\Custom\TtfParser;
 use DragonOfMercy\PhpPdf\Form\Fill\Font\CompositeEmbeddedAppearanceFont;
+use DragonOfMercy\PhpPdf\Form\Fill\Font\CompositeFontProgram;
 use PHPUnit\Framework\TestCase;
 
 final class CompositeEmbeddedAppearanceFontTest extends TestCase
@@ -17,7 +18,9 @@ final class CompositeEmbeddedAppearanceFontTest extends TestCase
     {
         $bytes = file_get_contents(self::FREESANS);
         self::assertIsString($bytes);
-        return new CompositeEmbeddedAppearanceFont(TtfParser::parse($bytes, 'test'), 'fld');
+        $ttf = TtfParser::parse($bytes, 'test');
+        $program = new CompositeFontProgram($ttf->unitsPerEm, $ttf->cmap, $ttf->advanceWidthsByGid);
+        return new CompositeEmbeddedAppearanceFont($program, 'fld');
     }
 
     public function testMeasureWidthMatchesFontAdvances(): void

@@ -70,23 +70,14 @@ final readonly class SubsettedFontObjectsEmitter
                 // TrueType outlines: compact subset (glyphs renumbered 0..n-1) + derived tag.
                 // Content streams keep the original GIDs as CIDs; the map becomes /CIDToGIDMap.
                 $closure = GlyphClosure::expand($parsed->bytes, $used, $context);
-                $sortedGids = array_keys($closure);
-                sort($sortedGids); // makes tag derivation independent of GlyphClosure's internal insertion order
                 $result = TtfSubsetter::subset($parsed->bytes, $closure, $parsed->cmap, $context);
+                $sortedGids = array_keys($result['newGidByOldGid']); // ascending original GIDs
                 $tag = SubsetTag::derive($context, $sortedGids);
                 $subset = new SubsettedFont($result['bytes'], $tag . '+' . $context, $result['newGidByOldGid']);
                 $emitted = $ttfEmitter->emit($parsed, $subset, $t0, $cf, $desc, $ff, $tu, $sortedGids, $cidSetId, $cidToGidMapId);
             }
-            $objects[] = $emitted['type0'];
-            $objects[] = $emitted['cidFont'];
-            $objects[] = $emitted['descriptor'];
-            $objects[] = $emitted['fontFile'];
-            $objects[] = $emitted['toUnicode'];
-            if (isset($emitted['cidSet'])) {
-                $objects[] = $emitted['cidSet'];
-            }
-            if (isset($emitted['cidToGidMap'])) {
-                $objects[] = $emitted['cidToGidMap'];
+            foreach ($emitted as $object) {
+                $objects[] = $object;
             }
         }
 

@@ -19,12 +19,12 @@ final class CidWidthsArray
     private const int RANGE_THRESHOLD = 4;
 
     /**
-     * @param list<int>|null $cids restrict the array to these CIDs (the glyphs embedded in the
-     *        subset); null lists every glyph of the font
+     * @param list<int> $cids restrict the array to these CIDs (the glyphs embedded in the
+     *        subset); [] lists every glyph of the font
      */
-    public static function generate(ParsedTtf $font, ?array $cids = null): string
+    public static function generate(ParsedTtf $font, array $cids = []): string
     {
-        $widths = $cids === null
+        $widths = $cids === []
             ? $font->advanceWidthsByGid
             : array_intersect_key($font->advanceWidthsByGid, array_flip($cids));
         if ($widths === []) {

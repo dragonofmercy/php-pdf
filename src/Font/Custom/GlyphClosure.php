@@ -17,12 +17,6 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
  */
 final class GlyphClosure
 {
-    public const int ARG_1_AND_2_ARE_WORDS = 0x0001;
-    public const int WE_HAVE_A_SCALE = 0x0008;
-    public const int MORE_COMPONENTS = 0x0020;
-    public const int WE_HAVE_AN_X_AND_Y_SCALE = 0x0040;
-    public const int WE_HAVE_A_TWO_BY_TWO = 0x0080;
-
     /**
      * @param array<int, true> $usedGids
      * @return array<int, true> used + recursive components + GID 0
@@ -50,15 +44,7 @@ final class GlyphClosure
             if ($loca[$gid] >= $loca[$gid + 1]) {
                 continue;
             }
-            $p = $glyfBase + $loca[$gid];
-            if (SfntReader::i16($ttf, $p) >= 0) {
-                continue;
-            }
-
-            $p += 10;
-            while (true) {
-                $flags = SfntReader::u16($ttf, $p);
-                $componentGid = SfntReader::u16($ttf, $p + 2);
+            foreach (SfntReader::compositeComponents($ttf, $glyfBase + $loca[$gid]) as $componentGid) {
                 if ($componentGid >= $numGlyphs) {
                     throw new PdfException(
                         "Corrupt composite glyph in font '{$context}': component GID {$componentGid} out of range",
@@ -66,18 +52,6 @@ final class GlyphClosure
                 }
                 if (!isset($result[$componentGid])) {
                     $stack[] = $componentGid;
-                }
-                $p += 4;
-                $p += ($flags & self::ARG_1_AND_2_ARE_WORDS) !== 0 ? 4 : 2;
-                if (($flags & self::WE_HAVE_A_SCALE) !== 0) {
-                    $p += 2;
-                } elseif (($flags & self::WE_HAVE_AN_X_AND_Y_SCALE) !== 0) {
-                    $p += 4;
-                } elseif (($flags & self::WE_HAVE_A_TWO_BY_TWO) !== 0) {
-                    $p += 8;
-                }
-                if (($flags & self::MORE_COMPONENTS) === 0) {
-                    break;
                 }
             }
         }

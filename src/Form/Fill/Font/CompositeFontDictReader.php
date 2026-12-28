@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Form\Fill\Font;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
-use DragonOfMercy\PhpPdf\Font\Custom\ParsedTtf;
 use DragonOfMercy\PhpPdf\Font\Custom\TtfParser;
 use DragonOfMercy\PhpPdf\Reader\DictReader;
 use DragonOfMercy\PhpPdf\Reader\PdfReader;
@@ -17,7 +16,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 
 /**
  * Parses a PDF Type0 (Identity-H / CIDFontType2 / FontFile2) font dictionary
- * into a ParsedTtf for use in AcroForm appearance generation. Performs eager
+ * into a CompositeFontProgram for use in AcroForm appearance generation. Performs eager
  * validation and throws PdfException naming the field on any unsupported
  * configuration.
  *
@@ -25,14 +24,14 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
  * - /Encoding must be /Identity-H (no other CMaps supported)
  * - /DescendantFonts first element must be a CIDFontType2 (CFF CIDFontType0 not supported)
  * - /CIDToGIDMap must be absent, the name /Identity or a stream; with a stream the
- *   returned ParsedTtf is translated into CID space (cmap and widths keyed by CID)
+ *   embedded GIDs are translated back to CIDs
  * - /FontDescriptor /FontFile2 must be present and parseable as a TrueType program
  *
  * @internal
  */
 final class CompositeFontDictReader
 {
-    public static function read(Dictionary $type0Dict, PdfReader $reader, string $fieldName): ParsedTtf
+    public static function read(Dictionary $type0Dict, PdfReader $reader, string $fieldName): CompositeFontProgram
     {
         $resolve = fn (PdfObject $o): PdfObject => $reader->resolve($o);
 
@@ -110,7 +109,22 @@ final class CompositeFontDictReader
         } catch (PdfException $e) {
             throw new PdfException(sprintf("Field '%s': embedded font program could not be parsed: %s", $fieldName, $e->getMessage()), 0, $e);
         }
-        return $cidByGid === null ? $ttf : self::toCidSpace($ttf, $cidByGid);
+        if ($cidByGid === null) {
+            return new CompositeFontProgram($ttf->unitsPerEm, $ttf->cmap, $ttf->advanceWidthsByGid);
+        }
+
+        // Glyphs that no CID reaches are dropped.
+        $cidByCodepoint = [];
+        foreach ($ttf->cmap as $codepoint => $gid) {
+            if (isset($cidByGid[$gid])) {
+                $cidByCodepoint[$codepoint] = $cidByGid[$gid];
+            }
+        }
+        $widthByCid = [];
+        foreach ($cidByGid as $gid => $cid) {
+            $widthByCid[$cid] = $ttf->advanceWidthsByGid[$gid] ?? 0;
+        }
+        return new CompositeFontProgram($ttf->unitsPerEm, $cidByCodepoint, $widthByCid);
     }
 
     /**
@@ -122,7 +136,7 @@ final class CompositeFontDictReader
      */
     private static function invertCidToGidMap(string $bytes): array
     {
-        $gids = unpack('n*', substr($bytes, 0, strlen($bytes) - strlen($bytes) % 2));
+        $gids = unpack('n*', $bytes);
         $cidByGid = [];
         foreach ($gids === false ? [] : $gids as $index => $gid) {
             $cid = $index - 1;
@@ -131,44 +145,5 @@ final class CompositeFontDictReader
             }
         }
         return $cidByGid;
-    }
-
-    /**
-     * Rekeys the cmap and the advance widths from embedded GIDs to the CIDs that select
-     * them, so the appearance font can keep emitting "CID == key" under Identity-H.
-     * Glyphs that no CID reaches are dropped.
-     *
-     * @param array<int, int> $cidByGid
-     */
-    private static function toCidSpace(ParsedTtf $ttf, array $cidByGid): ParsedTtf
-    {
-        $cmap = [];
-        foreach ($ttf->cmap as $codepoint => $gid) {
-            if (isset($cidByGid[$gid])) {
-                $cmap[$codepoint] = $cidByGid[$gid];
-            }
-        }
-        $widths = [];
-        foreach ($ttf->advanceWidthsByGid as $gid => $width) {
-            if (isset($cidByGid[$gid])) {
-                $widths[$cidByGid[$gid]] = $width;
-            }
-        }
-        return new ParsedTtf(
-            bytes: $ttf->bytes,
-            postScriptName: $ttf->postScriptName,
-            unitsPerEm: $ttf->unitsPerEm,
-            ascent: $ttf->ascent,
-            descent: $ttf->descent,
-            capHeight: $ttf->capHeight,
-            xHeight: $ttf->xHeight,
-            bbox: $ttf->bbox,
-            italicAngle: $ttf->italicAngle,
-            weight: $ttf->weight,
-            flags: $ttf->flags,
-            cmap: $cmap,
-            advanceWidthsByGid: $widths,
-            outlineFormat: $ttf->outlineFormat,
-        );
     }
 }

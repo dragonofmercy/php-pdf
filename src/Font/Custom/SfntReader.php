@@ -18,6 +18,12 @@ final class SfntReader
     public const int HEAD_INDEX_TO_LOC_FORMAT_OFFSET = 50;
     public const int MAXP_NUM_GLYPHS_OFFSET = 4;
 
+    private const int ARG_1_AND_2_ARE_WORDS = 0x0001;
+    private const int WE_HAVE_A_SCALE = 0x0008;
+    private const int MORE_COMPONENTS = 0x0020;
+    private const int WE_HAVE_AN_X_AND_Y_SCALE = 0x0040;
+    private const int WE_HAVE_A_TWO_BY_TWO = 0x0080;
+
     public static function u16(string $bytes, int $offset): int
     {
         $u = unpack('nv', substr($bytes, $offset, 2));
@@ -40,6 +46,31 @@ final class SfntReader
             throw new PdfException("Cannot read uint32 at offset {$offset}");
         }
         return $u['v'];
+    }
+
+    /**
+     * Walks the components of the composite glyph starting at $glyphOffset; yields
+     * nothing for a simple glyph. The caller rules out empty glyphs.
+     *
+     * @return \Generator<int, int> offset of each component's glyphIndex field => component GID
+     */
+    public static function compositeComponents(string $bytes, int $glyphOffset): \Generator
+    {
+        if (self::i16($bytes, $glyphOffset) >= 0) {
+            return;
+        }
+        $p = $glyphOffset + 10;
+        do {
+            $flags = self::u16($bytes, $p);
+            yield $p + 2 => self::u16($bytes, $p + 2);
+            $p += 4 + (($flags & self::ARG_1_AND_2_ARE_WORDS) !== 0 ? 4 : 2);
+            $p += match (true) {
+                ($flags & self::WE_HAVE_A_SCALE) !== 0 => 2,
+                ($flags & self::WE_HAVE_AN_X_AND_Y_SCALE) !== 0 => 4,
+                ($flags & self::WE_HAVE_A_TWO_BY_TWO) !== 0 => 8,
+                default => 0,
+            };
+        } while (($flags & self::MORE_COMPONENTS) !== 0);
     }
 
     /**

@@ -49,13 +49,8 @@ final class TtfSubsetter
     public static function subset(string $ttf, array $closure, array $cmap, string $context): array
     {
         ['dir' => $dir, 'loca' => $origLoca, 'glyfBase' => $glyfBase] = SfntReader::glyfTables($ttf, $context);
-        foreach (['hhea', 'hmtx', 'post'] as $required) {
-            if (!isset($dir[$required])) {
-                throw new PdfException("Cannot subset font '{$context}': missing required '{$required}' table");
-            }
-        }
 
-        $oldGids = array_keys($closure + [0 => true]);
+        $oldGids = array_keys($closure);
         sort($oldGids);
         $newGidByOldGid = array_flip($oldGids);
         $numGlyphs = count($oldGids);
@@ -71,17 +66,17 @@ final class TtfSubsetter
         }
         $locaBytes .= pack('N', strlen($glyf));
 
-        $head = self::table($ttf, $dir, 'head');
+        $head = SfntReader::extractTable($ttf, 'head', $context);
         $head = substr_replace($head, pack('n', 1), SfntReader::HEAD_INDEX_TO_LOC_FORMAT_OFFSET, 2);
         $head = substr_replace($head, "\x00\x00\x00\x00", self::HEAD_CHECKSUM_ADJUSTMENT_OFFSET, 4);
 
-        $hhea = self::table($ttf, $dir, 'hhea');
+        $hhea = SfntReader::extractTable($ttf, 'hhea', $context);
         $origNumberOfHMetrics = SfntReader::u16($hhea, self::HHEA_NUMBER_OF_HMETRICS_OFFSET);
         $hhea = substr_replace($hhea, pack('n', $numGlyphs), self::HHEA_NUMBER_OF_HMETRICS_OFFSET, 2);
 
-        $maxp = substr_replace(self::table($ttf, $dir, 'maxp'), pack('n', $numGlyphs), SfntReader::MAXP_NUM_GLYPHS_OFFSET, 2);
+        $maxp = substr_replace(SfntReader::extractTable($ttf, 'maxp', $context), pack('n', $numGlyphs), SfntReader::MAXP_NUM_GLYPHS_OFFSET, 2);
 
-        $post = self::table($ttf, $dir, 'post');
+        $post = SfntReader::extractTable($ttf, 'post', $context);
         if (strlen($post) < self::POST_HEADER_LENGTH) {
             throw new PdfException("Cannot subset font '{$context}': 'post' table too short");
         }
@@ -92,14 +87,14 @@ final class TtfSubsetter
             'glyf' => $glyf,
             'head' => $head,
             'hhea' => $hhea,
-            'hmtx' => self::hmtx(self::table($ttf, $dir, 'hmtx'), $origNumberOfHMetrics, $oldGids),
+            'hmtx' => self::hmtx(SfntReader::extractTable($ttf, 'hmtx', $context), $origNumberOfHMetrics, $oldGids),
             'loca' => $locaBytes,
             'maxp' => $maxp,
             'post' => $post,
         ];
         foreach (self::COPY_VERBATIM as $tag) {
             if (isset($dir[$tag])) {
-                $tables[$tag] = self::table($ttf, $dir, $tag);
+                $tables[$tag] = SfntReader::extractTable($ttf, $tag, $context);
             }
         }
         ksort($tables);
@@ -108,41 +103,23 @@ final class TtfSubsetter
     }
 
     /**
-     * @param array<string, array{offset: int, length: int}> $dir
-     */
-    private static function table(string $ttf, array $dir, string $tag): string
-    {
-        return substr($ttf, $dir[$tag]['offset'], $dir[$tag]['length']);
-    }
-
-    /**
      * Rewrites the glyphIndex of every component of a composite glyph (numberOfContours < 0)
-     * to its new GID. Simple and empty glyphs are returned unchanged. The component walk
-     * mirrors {@see GlyphClosure::expand()}, which guarantees every component is in the map.
+     * to its new GID. Simple and empty glyphs are returned unchanged.
+     * {@see GlyphClosure::expand()} guarantees every component is in the map.
      *
      * @param array<int, int> $newGidByOldGid
      */
     private static function remapComponents(string $glyph, array $newGidByOldGid, string $context): string
     {
-        if (strlen($glyph) < 10 || SfntReader::i16($glyph, 0) >= 0) {
-            return $glyph;
+        if ($glyph === '') {
+            return '';
         }
-        $p = 10;
-        do {
-            $flags = SfntReader::u16($glyph, $p);
-            $oldGid = SfntReader::u16($glyph, $p + 2);
+        foreach (SfntReader::compositeComponents($glyph, 0) as $offset => $oldGid) {
             if (!isset($newGidByOldGid[$oldGid])) {
                 throw new PdfException("Cannot subset font '{$context}': composite component GID {$oldGid} is not in the closure");
             }
-            $glyph = substr_replace($glyph, pack('n', $newGidByOldGid[$oldGid]), $p + 2, 2);
-            $p += 4 + (($flags & GlyphClosure::ARG_1_AND_2_ARE_WORDS) !== 0 ? 4 : 2);
-            $p += match (true) {
-                ($flags & GlyphClosure::WE_HAVE_A_SCALE) !== 0 => 2,
-                ($flags & GlyphClosure::WE_HAVE_AN_X_AND_Y_SCALE) !== 0 => 4,
-                ($flags & GlyphClosure::WE_HAVE_A_TWO_BY_TWO) !== 0 => 8,
-                default => 0,
-            };
-        } while (($flags & GlyphClosure::MORE_COMPONENTS) !== 0);
+            $glyph = substr_replace($glyph, pack('n', $newGidByOldGid[$oldGid]), $offset, 2);
+        }
         return $glyph;
     }
 

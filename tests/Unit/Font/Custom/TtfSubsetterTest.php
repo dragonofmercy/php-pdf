@@ -182,23 +182,9 @@ final class TtfSubsetterTest extends TestCase
     private static function components(string $ttf, int $gid): array
     {
         ['loca' => $loca, 'glyfBase' => $glyfBase] = SfntReader::glyfTables($ttf, 'test');
-        $p = $glyfBase + $loca[$gid];
-        if ($loca[$gid + 1] === $loca[$gid] || SfntReader::i16($ttf, $p) >= 0) {
+        if ($loca[$gid + 1] === $loca[$gid]) {
             return [];
         }
-        $p += 10;
-        $components = [];
-        do {
-            $flags = SfntReader::u16($ttf, $p);
-            $components[] = SfntReader::u16($ttf, $p + 2);
-            $p += 4 + (($flags & GlyphClosure::ARG_1_AND_2_ARE_WORDS) !== 0 ? 4 : 2);
-            $p += match (true) {
-                ($flags & GlyphClosure::WE_HAVE_A_SCALE) !== 0 => 2,
-                ($flags & GlyphClosure::WE_HAVE_AN_X_AND_Y_SCALE) !== 0 => 4,
-                ($flags & GlyphClosure::WE_HAVE_A_TWO_BY_TWO) !== 0 => 8,
-                default => 0,
-            };
-        } while (($flags & GlyphClosure::MORE_COMPONENTS) !== 0);
-        return $components;
+        return iterator_to_array(SfntReader::compositeComponents($ttf, $glyfBase + $loca[$gid]), false);
     }
 }

@@ -19,15 +19,15 @@ final class ToUnicodeCMap
     private const int CHUNK_SIZE = 100;
 
     /**
-     * @param list<int>|null $cids restrict the mapping to these CIDs (the glyphs embedded in the
-     *        subset); null maps every glyph reachable through the font's cmap
+     * @param list<int> $cids restrict the mapping to these CIDs (the glyphs embedded in the
+     *        subset); [] maps every glyph reachable through the font's cmap
      */
-    public static function generate(ParsedTtf $font, ?array $cids = null): string
+    public static function generate(ParsedTtf $font, array $cids = []): string
     {
-        $keep = $cids === null ? null : array_flip($cids);
+        $keep = array_flip($cids);
         $entries = [];
         foreach ($font->cmap as $codepoint => $gid) {
-            if ($gid === 0 || ($keep !== null && !isset($keep[$gid]))) {
+            if ($gid === 0 || ($keep !== [] && !isset($keep[$gid]))) {
                 continue;
             }
             $entries[$gid] = $codepoint;

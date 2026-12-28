@@ -44,7 +44,7 @@ final class OpenTypeFontEmitter extends AbstractCompositeFontEmitter
 
     /**
      * @param list<int> $presentGids GIDs embedded in the subset: restricts /W and ToUnicode, builds the optional /CIDSet
-     * @return array{type0: IndirectObject, cidFont: IndirectObject, descriptor: IndirectObject, fontFile: IndirectObject, toUnicode: IndirectObject, cidSet?: IndirectObject}
+     * @return array{type0: IndirectObject, cidFont: IndirectObject, descriptor: IndirectObject, fontFile: IndirectObject, toUnicode: IndirectObject, cidSet?: IndirectObject} in serialization order
      */
     public function emit(
         ParsedTtf $font,

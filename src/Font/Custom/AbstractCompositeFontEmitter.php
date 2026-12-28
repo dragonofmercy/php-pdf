@@ -59,7 +59,7 @@ abstract class AbstractCompositeFontEmitter
         ParsedTtf $font,
         Name $baseFont,
         int $descriptorId,
-        array $presentGids = [],
+        array $presentGids,
         ?int $cidToGidMapId = null,
     ): Dictionary {
         $cidSystemInfo = Dictionary::empty()
@@ -81,7 +81,7 @@ abstract class AbstractCompositeFontEmitter
             );
         }
 
-        $widths = CidWidthsArray::generate($font, $presentGids === [] ? null : $presentGids);
+        $widths = CidWidthsArray::generate($font, $presentGids);
         return $cidFont->withEntry(Name::of('W'), RawValue::of($widths));
     }
 
@@ -175,9 +175,9 @@ abstract class AbstractCompositeFontEmitter
     /**
      * @param list<int> $presentGids CIDs embedded in the subset; [] maps every glyph of the font
      */
-    final protected function buildToUnicode(ParsedTtf $font, array $presentGids = []): FontStream
+    final protected function buildToUnicode(ParsedTtf $font, array $presentGids): FontStream
     {
-        $cmap = ToUnicodeCMap::generate($font, $presentGids === [] ? null : $presentGids);
+        $cmap = ToUnicodeCMap::generate($font, $presentGids);
         $dict = Dictionary::empty()
             ->withEntry(Name::of('Filter'), Name::of('FlateDecode'));
         return new FontStream($dict, $this->deflate($cmap, 'ToUnicode CMap'));

@@ -43,7 +43,7 @@ final class CompositeFontEmitter extends AbstractCompositeFontEmitter
     /**
      * @param list<int> $presentGids CIDs embedded in the subset: restricts /W and ToUnicode, builds the optional /CIDSet
      * @param int|null $cidToGidMapId object number for the /CIDToGIDMap stream; required when the subset renumbers glyphs
-     * @return array{type0: IndirectObject, cidFont: IndirectObject, descriptor: IndirectObject, fontFile: IndirectObject, toUnicode: IndirectObject, cidSet?: IndirectObject, cidToGidMap?: IndirectObject}
+     * @return array{type0: IndirectObject, cidFont: IndirectObject, descriptor: IndirectObject, fontFile: IndirectObject, toUnicode: IndirectObject, cidSet?: IndirectObject, cidToGidMap?: IndirectObject} in serialization order
      */
     public function emit(
         ParsedTtf $font,
@@ -60,12 +60,11 @@ final class CompositeFontEmitter extends AbstractCompositeFontEmitter
         if ($subset->newGidByCid !== [] && $cidToGidMapId === null) {
             throw new PdfException("Renumbered subset of '{$font->postScriptName}' needs an object number for its /CIDToGIDMap stream");
         }
-        $mapId = $subset->newGidByCid === [] ? null : $cidToGidMapId;
         $baseFont = Name::of($subset->prefixedPostScriptName);
 
         $objects = [
             'type0' => IndirectObject::of($type0Id, 0, $this->buildType0($baseFont, $cidFontId, $toUnicodeId)),
-            'cidFont' => IndirectObject::of($cidFontId, 0, $this->buildCidFont($font, $baseFont, $descriptorId, $presentGids, $mapId)),
+            'cidFont' => IndirectObject::of($cidFontId, 0, $this->buildCidFont($font, $baseFont, $descriptorId, $presentGids, $cidToGidMapId)),
             'descriptor' => IndirectObject::of($descriptorId, 0, $this->buildDescriptor($font, $baseFont, $fontFileId, $cidSetId)),
             'fontFile' => IndirectObject::of($fontFileId, 0, $this->buildFontFile($subset)),
             'toUnicode' => IndirectObject::of($toUnicodeId, 0, $this->buildToUnicode($font, $presentGids)),
@@ -73,8 +72,8 @@ final class CompositeFontEmitter extends AbstractCompositeFontEmitter
         if ($cidSetId !== null) {
             $objects['cidSet'] = IndirectObject::of($cidSetId, 0, $this->buildCidSet($presentGids));
         }
-        if ($mapId !== null) {
-            $objects['cidToGidMap'] = IndirectObject::of($mapId, 0, $this->buildCidToGidMap($subset->newGidByCid));
+        if ($cidToGidMapId !== null) {
+            $objects['cidToGidMap'] = IndirectObject::of($cidToGidMapId, 0, $this->buildCidToGidMap($subset->newGidByCid));
         }
         return $objects;
     }
