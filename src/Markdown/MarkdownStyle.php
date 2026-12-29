@@ -115,7 +115,7 @@ final readonly class MarkdownStyle
             bulletGlyphs: ['-', '*', '+'],
             textColor: Color::rgb(0, 0, 0),
             headingColor: null,
-            lineHeight: LineBreaker::LINE_HEIGHT_FACTOR,
+            lineHeight: 1.2,
         );
     }
 

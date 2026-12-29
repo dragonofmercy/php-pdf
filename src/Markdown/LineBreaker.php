@@ -24,16 +24,14 @@ final class LineBreaker
 {
     private const float EPSILON = 1e-9;
 
-    /** Default line height as a multiple of the font size. */
-    public const float LINE_HEIGHT_FACTOR = 1.2;
-
     /** @var callable(string, Font, float): float */
     private $measure;
 
     /**
      * @param callable(string, Font, float): float $measure
+     * @param float $lineHeight multiple of the font size
      */
-    public function __construct(callable $measure, private readonly float $lineHeight = self::LINE_HEIGHT_FACTOR)
+    public function __construct(callable $measure, private readonly float $lineHeight)
     {
         $this->measure = $measure;
     }

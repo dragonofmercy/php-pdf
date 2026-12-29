@@ -17,7 +17,7 @@ final class LineBreakerTest extends TestCase
     public function testSingleRunFitsOneLine(): void
     {
         $runs = [new StyledRun('hello', Font::helvetica(), Color::rgb(0,0,0), 10.0, false, null)];
-        $lines = (new LineBreaker($this->measurer()))->layout($runs, 100.0);
+        $lines = (new LineBreaker($this->measurer(), 1.2))->layout($runs, 100.0);
         self::assertCount(1, $lines);
         self::assertSame('hello', $lines[0]->segments[0]->run->text);
     }
@@ -26,7 +26,7 @@ final class LineBreakerTest extends TestCase
     {
         // each "aaaaa" = 5 chars * 10 * 0.1 = 5pt; width 12pt -> 2 words per line
         $runs = [new StyledRun('aaaaa aaaaa aaaaa', Font::helvetica(), Color::rgb(0,0,0), 10.0, false, null)];
-        $lines = (new LineBreaker($this->measurer()))->layout($runs, 12.0);
+        $lines = (new LineBreaker($this->measurer(), 1.2))->layout($runs, 12.0);
         self::assertCount(2, $lines);
     }
 
@@ -36,7 +36,7 @@ final class LineBreakerTest extends TestCase
             new StyledRun('bold ', Font::helvetica()->bold(), Color::rgb(0,0,0), 10.0, false, null),
             new StyledRun('plain', Font::helvetica(), Color::rgb(0,0,0), 10.0, false, null),
         ];
-        $lines = (new LineBreaker($this->measurer()))->layout($runs, 100.0);
+        $lines = (new LineBreaker($this->measurer(), 1.2))->layout($runs, 100.0);
         self::assertCount(1, $lines);
         self::assertCount(2, $lines[0]->segments);
         self::assertTrue($lines[0]->segments[0]->run->font->isBold());
@@ -46,7 +46,7 @@ final class LineBreakerTest extends TestCase
     {
         // "aaaaaaaaaa" = 10 chars * 10 * 0.1 = 10pt but width is 4pt -> still one segment, alone
         $runs = [new StyledRun('aaaaaaaaaa', Font::helvetica(), Color::rgb(0,0,0), 10.0, false, null)];
-        $lines = (new LineBreaker($this->measurer()))->layout($runs, 4.0);
+        $lines = (new LineBreaker($this->measurer(), 1.2))->layout($runs, 4.0);
         self::assertCount(1, $lines);
         self::assertSame('aaaaaaaaaa', $lines[0]->segments[0]->run->text);
     }
