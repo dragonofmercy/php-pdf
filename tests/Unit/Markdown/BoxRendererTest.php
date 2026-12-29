@@ -54,7 +54,7 @@ final class BoxRendererTest extends TestCase
     public function testLineHeightScalesWrappedTextAndCodeBlocks(): void
     {
         $style = MarkdownStyle::default()->withParagraphSpacing(0.0)->withCodeBlockPadding(0.0);
-        foreach (['one' => 12.0, "```\na\n```" => 24.0] as $markdown => $expected) {
+        foreach (['one' => 12.0, "```\na\n```" => 12.0, "```\na\n\n```" => 24.0] as $markdown => $expected) {
             [$default] = self::render($markdown, $style);
             [$double] = self::render($markdown, $style->withLineHeight(2.4));
             self::assertEqualsWithDelta($expected, $default, 1e-6);

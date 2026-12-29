@@ -429,7 +429,9 @@ final class BoxRenderer
         Page $page,
         bool $measureOnly,
     ): float {
-        $lines = explode("\n", str_replace(["\r\n", "\r"], "\n", $code->text));
+        $text = str_replace(["\r\n", "\r"], "\n", $code->text);
+        // The final newline ends the last line; it does not start another one.
+        $lines = explode("\n", str_ends_with($text, "\n") ? substr($text, 0, -1) : $text);
         $lineHeightPt = $bodySizePt * $style->lineHeight;
         $paddingPt = $this->toPt($page, $style->codeBlockPadding);
         $blockHeightPt = count($lines) * $lineHeightPt + 2 * $paddingPt;
