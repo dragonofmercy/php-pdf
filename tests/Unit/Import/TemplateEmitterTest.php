@@ -45,7 +45,7 @@ final class TemplateEmitterTest extends TestCase
         $source = new ImportedPdf(PdfReader::fromBytes(self::buildPdf($objects)));
         $template = $source->page($pageNo);
         $allocator = new PdfObjectAllocator($firstNumber);
-        return (new TemplateEmitter())->emit($template, $allocator);
+        return (new TemplateEmitter($allocator))->emit($template);
     }
 
     /** @return non-empty-array<int, string> */

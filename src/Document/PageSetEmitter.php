@@ -401,9 +401,9 @@ final readonly class PageSetEmitter
 
         $refs = [];
         $objects = [];
-        $emitter = new TemplateEmitter();
+        $emitter = new TemplateEmitter($allocator);
         foreach ($this->importedTemplates as $shortName => $template) {
-            $emitted = $emitter->emit($template, $allocator);
+            $emitted = $emitter->emit($template);
             $refs[$shortName] = $emitted['xobject']->reference();
             $objects[] = $emitted['xobject'];
             foreach ($emitted['objects'] as $copied) {

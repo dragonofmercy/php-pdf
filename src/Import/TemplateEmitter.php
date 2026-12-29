@@ -20,8 +20,7 @@ use DragonOfMercy\PhpPdf\Writer\PdfObjectAllocator;
  * in clockwise - onto an upright [0, 0, visualW, visualH] box, so Page can
  * place it with a plain scale-and-translate CTM like an image. /Resources
  * and everything reachable from them are deep-copied with new object numbers.
- * Pages of the same source share one copy of their common fonts and images, so
- * use one emitter per destination document.
+ * Pages of the same source share one copy of their common fonts and images.
  *
  * @internal
  */
@@ -30,17 +29,19 @@ final class TemplateEmitter
     /** @var array<int, ObjectCopier> keyed by source reader object id */
     private array $copiers = [];
 
+    public function __construct(private readonly PdfObjectAllocator $allocator) {}
+
     /**
      * @return array{xobject: IndirectObject, objects: list<IndirectObject>}
      *         xobject: the Form XObject; objects: the resources not already copied
      *         by a previous page of the same source
      */
-    public function emit(ImportedPageTemplate $template, PdfObjectAllocator $allocator): array
+    public function emit(ImportedPageTemplate $template): array
     {
         $reader = $template->reader();
         $page = $template->page();
-        $xobjectNumber = $allocator->next();
-        $copier = $this->copiers[spl_object_id($reader)] ??= new ObjectCopier($reader, $allocator);
+        $xobjectNumber = $this->allocator->next();
+        $copier = $this->copiers[spl_object_id($reader)] ??= new ObjectCopier($reader, $this->allocator);
         $alreadyCopied = count($copier->collectedObjects());
 
         $dict = Dictionary::empty()
