@@ -69,4 +69,55 @@ final class MarkdownStyleTest extends TestCase
         $this->expectExceptionMessage('Markdown paragraph spacing cannot be negative, got -1');
         MarkdownStyle::default()->withParagraphSpacing(-1.0);
     }
+
+    public function testNewWithersSetTheirValueAndKeepTheRest(): void
+    {
+        $gray = Color::rgb(26, 26, 26);
+        $blue = Color::rgb(11, 61, 145);
+        $s = MarkdownStyle::default()
+            ->withTextColor($gray)
+            ->withHeadingColor($blue)
+            ->withLineHeight(1.4)
+            ->withBulletGlyphs(['o'])
+            ->withHeadingSpacing(before: 6.0, after: 2.5)
+            ->withListItemSpacing(0.5)
+            ->withBlockSpacing(4.0)
+            ->withCodeBlockPadding(1.5);
+
+        self::assertSame($gray, $s->textColor);
+        self::assertSame($blue, $s->headingColor);
+        self::assertSame(1.4, $s->lineHeight);
+        self::assertSame(['o'], $s->bulletGlyphs);
+        self::assertSame([6.0, 2.5], [$s->headingSpacingBefore, $s->headingSpacingAfter]);
+        self::assertSame([0.5, 4.0, 1.5], [$s->listItemSpacing, $s->blockSpacing, $s->codeBlockPadding]);
+        self::assertSame(MarkdownStyle::default()->headingSizes, $s->headingSizes);
+        self::assertNull($s->withHeadingColor(null)->headingColor);
+    }
+
+    public function testWithHeadingSpacingKeepsCurrentOnNull(): void
+    {
+        $s = MarkdownStyle::default()->withHeadingSpacing(after: 5.0);
+        self::assertSame([4.0, 5.0], [$s->headingSpacingBefore, $s->headingSpacingAfter]);
+    }
+
+    public function testRejectsNonPositiveLineHeight(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('Markdown line height must be positive, got 0');
+        MarkdownStyle::default()->withLineHeight(0.0);
+    }
+
+    public function testRejectsEmptyBulletGlyphList(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('Markdown bullet glyphs cannot be empty');
+        MarkdownStyle::default()->withBulletGlyphs([]);
+    }
+
+    public function testRejectsEmptyBulletGlyph(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('Markdown bullet glyph for depth 1 cannot be an empty string');
+        MarkdownStyle::default()->withBulletGlyphs(['-', '']);
+    }
 }

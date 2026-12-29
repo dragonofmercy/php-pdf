@@ -33,7 +33,7 @@ A quick tour - each feature has a full guide in the [wiki](#documentation).
 - 🖼️ **Images** - JPEG, PNG (all color types, transparency), and WebP (lossy / lossless / alpha, decoded via ext-imagick or ext-gd), embedded once and placed anywhere.
 - 🎨 **SVG** - fully vector: shapes, paths, gradients, patterns, clipping, masks, CSS styling, selectable `<text>` / `<textPath>`, pure-PHP `<filter>`.
 - 🔢 **Barcodes & QR** - 1D (EAN-13 / 8, Code 128 / 39 / 93, UPC-A, ITF) and 2D (QR, Aztec, DataMatrix, PDF417), pure-PHP and vector.
-- 📝 **Markdown** - a CommonMark core subset, flowing with automatic page breaks or inside an auto-sized cell, styleable via `MarkdownStyle`.
+- 📝 **Markdown** - a CommonMark core subset, flowing with automatic page breaks or inside an auto-sized cell, styleable via `MarkdownStyle` (font sizes, colors, line height, bullets, spacing).
 - 📊 **Tables** - data grids via `Page::table()`: fixed or `fill` columns, repeated headers, zebra striping, borders, per-cell styling, column spanning, grouped headers.
 - 🧱 **Multi-column layout** - flow `cell()` and `markdown()` across equal-width columns with `$page->columns(...)`.
 - 🔖 **Bookmarks & hyperlinks** - a nested table-of-contents sidebar and clickable URL / page areas.

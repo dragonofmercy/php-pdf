@@ -6,7 +6,7 @@ namespace DragonOfMercy\PhpPdf\Markdown;
 
 /**
  * A single laid-out line of text: an ordered list of PositionedSegments plus
- * the line's height in POINTS (max segment size times a fixed 1.2 line-height
+ * the line's height in POINTS (max segment size times the line-height
  * factor). Emitted by the LineBreaker.
  *
  * @internal

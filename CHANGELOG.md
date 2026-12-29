@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `MarkdownStyle` can now set the text and heading colors, the line height, the list bullets, and the spacing around headings, list items, blocks and code: `withTextColor()`, `withHeadingColor()`, `withLineHeight()`, `withBulletGlyphs()`, `withHeadingSpacing()`, `withListItemSpacing()`, `withBlockSpacing()`, `withCodeBlockPadding()` ([#11](https://github.com/dragonofmercy/php-pdf/issues/11), requested by @reflexxion).
+
 ### Changed
 - PDFs with embedded fonts are much smaller: only the data of the characters actually used is kept. A short document with a TrueType font typically shrinks by 70 to 90 %; OpenType/CFF fonts gain less ([#9](https://github.com/dragonofmercy/php-pdf/issues/9), [#10](https://github.com/dragonofmercy/php-pdf/pull/10), thanks @reflexxion).
 

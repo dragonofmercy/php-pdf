@@ -24,7 +24,7 @@ final class LineBreaker
 {
     private const float EPSILON = 1e-9;
 
-    /** Line height as a multiple of the font size; shared with {@see BoxRenderer} so block layout and line layout agree. */
+    /** Default line height as a multiple of the font size. */
     public const float LINE_HEIGHT_FACTOR = 1.2;
 
     /** @var callable(string, Font, float): float */
@@ -33,7 +33,7 @@ final class LineBreaker
     /**
      * @param callable(string, Font, float): float $measure
      */
-    public function __construct(callable $measure)
+    public function __construct(callable $measure, private readonly float $lineHeight = self::LINE_HEIGHT_FACTOR)
     {
         $this->measure = $measure;
     }
@@ -166,7 +166,7 @@ final class LineBreaker
             $segments[] = $this->makeSegment($groupRun, $groupText, $groupStart, $groupWidth);
         }
 
-        return new Line($segments, $maxSizePt * self::LINE_HEIGHT_FACTOR);
+        return new Line($segments, $maxSizePt * $this->lineHeight);
     }
 
     private function makeSegment(StyledRun $run, string $text, float $xOffsetPt, float $widthPt): PositionedSegment

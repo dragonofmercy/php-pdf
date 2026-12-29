@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Markdown;
 
-use DragonOfMercy\PhpPdf\Color;
 use DragonOfMercy\PhpPdf\Font;
 use DragonOfMercy\PhpPdf\Image;
 use DragonOfMercy\PhpPdf\Text\Arabic\ArabicShaper;
@@ -136,7 +135,7 @@ final class BoxRenderer
             ?? Direction::LTR;
 
         $measure = static fn (string $t, Font $f, float $s): float => $page->measureStringPt($t, $f, $s);
-        $breaker = new LineBreaker($measure);
+        $breaker = new LineBreaker($measure, $style->lineHeight);
 
         $topPt = $this->toPt($page, $y);
         $xPt = $this->toPt($page, $x);
@@ -353,7 +352,7 @@ final class BoxRenderer
             $runs[] = new StyledRun(
                 $flat['text'],
                 $headingFont,
-                $flat['url'] !== null ? $style->linkColor : $this->bodyColor(),
+                $flat['url'] !== null ? $style->linkColor : $style->headingColor ?? $style->textColor,
                 $sizePt,
                 false,
                 $flat['url'],
@@ -431,7 +430,7 @@ final class BoxRenderer
         bool $measureOnly,
     ): float {
         $lines = explode("\n", str_replace(["\r\n", "\r"], "\n", $code->text));
-        $lineHeightPt = $bodySizePt * LineBreaker::LINE_HEIGHT_FACTOR;
+        $lineHeightPt = $bodySizePt * $style->lineHeight;
         $paddingPt = $this->toPt($page, $style->codeBlockPadding);
         $blockHeightPt = count($lines) * $lineHeightPt + 2 * $paddingPt;
 
@@ -481,7 +480,7 @@ final class BoxRenderer
             )->fill();
         }
 
-        $page->setFillColor($this->bodyColor());
+        $page->setFillColor($style->textColor);
         $textXPt = $xPt + $paddingPt;
         $lineTopPt = $topPt + $paddingPt;
         foreach ($lines as $line) {
@@ -718,7 +717,7 @@ final class BoxRenderer
         // FLOW mode, break BEFORE the marker if a single body line would not fit
         // here, so the marker and its first content line stay on the same page.
         if (!$measureOnly && $this->flow !== null) {
-            $cursorYPt = $this->flow->breakIfNeeded($cursorYPt, $bodySizePt * LineBreaker::LINE_HEIGHT_FACTOR);
+            $cursorYPt = $this->flow->breakIfNeeded($cursorYPt, $bodySizePt * $style->lineHeight);
         }
 
         if (!$measureOnly) {
@@ -732,8 +731,8 @@ final class BoxRenderer
             $markerXPt = $base === Direction::RTL
                 ? min($xPt + $widthPt - $markerWidthPt, $innerXPt + $innerWidthPt + $markerGapPt)
                 : max($xPt, $innerXPt - $markerGapPt - $markerWidthPt);
-            $markerPage->withArtifactScope(function () use ($markerPage, $markerXPt, $baselinePt, $marker, $bodyFont, $bodySizePt): void {
-                $markerPage->setFillColor($this->bodyColor());
+            $markerPage->withArtifactScope(function () use ($markerPage, $markerXPt, $baselinePt, $marker, $style, $bodyFont, $bodySizePt): void {
+                $markerPage->setFillColor($style->textColor);
                 $markerPage->setFont($bodyFont, $bodySizePt);
                 $markerPage->text(
                     $this->emitX($markerPage, $markerXPt),
@@ -824,7 +823,7 @@ final class BoxRenderer
         }
 
         $midPt = $cursorYPt + $spacingPt / 2.0;
-        $page->setStrokeColor($this->bodyColor());
+        $page->setStrokeColor($style->textColor);
         $page->setLineWidth($this->fromPt($page, self::DEFAULT_THEMATIC_LINE_WIDTH_PT));
         $page->line(
             $this->emitX($page, $xPt),
@@ -1158,7 +1157,7 @@ final class BoxRenderer
                 }
             }
 
-            $color = $flat['url'] !== null ? $style->linkColor : $this->bodyColor();
+            $color = $flat['url'] !== null ? $style->linkColor : $style->textColor;
 
             $runs[] = new StyledRun(ArabicShaper::shape($flat['text']), $font, $color, $bodySizePt, $flat['code'], $flat['url'], $flat['group']);
         }
@@ -1335,11 +1334,6 @@ final class BoxRenderer
     private function activePage(Page $page): Page
     {
         return $this->flow?->page() ?? $page;
-    }
-
-    private function bodyColor(): Color
-    {
-        return Color::rgb(0, 0, 0);
     }
 
     private function toPt(Page $page, float $value): float
