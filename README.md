@@ -16,8 +16,6 @@
 
 For PHP 8.4 and later (tested on 8.4, 8.5 and 8.6). Pure PHP, no external runtime dependencies beyond the standard `mbstring`, `openssl`, and `zlib` extensions.
 
-> **Status:** stable (1.0). The public API follows [semantic versioning](https://semver.org/); breaking changes are reserved for the next major version. See [CHANGELOG.md](CHANGELOG.md).
-
 ## What works today
 
 A quick tour - each feature has a full guide in the [wiki](#documentation).
