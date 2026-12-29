@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `cell(markdown: true)` accepts a `markdownStyle`, like `markdown()` already does with `style`.
+
 ### Fixed
 - Markdown code blocks no longer end with an extra blank line.
 

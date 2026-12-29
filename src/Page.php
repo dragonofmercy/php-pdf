@@ -620,13 +620,14 @@ final class Page
         NextPosition $ln = NextPosition::RIGHT,
         bool $markdown = false,
         ?Direction $direction = null,
+        ?MarkdownStyle $markdownStyle = null,
     ): CellResult {
         // Inside a columns() block, earlier content may have flowed onto a newer
         // page than the one a render callback captured; always draw on the
         // document's current page so nothing lands on a stale page.
         $current = $this->columnRedirectTarget();
         if ($current !== null) {
-            return $current->cell($x, $y, $w, $h, $text, $border, $fill, $textColor, $align, $verticalAlign, $fit, $padding, $link, $linkAlt, $ln, $markdown, $direction);
+            return $current->cell($x, $y, $w, $h, $text, $border, $fill, $textColor, $align, $verticalAlign, $fit, $padding, $link, $linkAlt, $ln, $markdown, $direction, $markdownStyle);
         }
 
         if ($this->textState->currentFont() === null || $this->textState->currentSize() === null) {
@@ -637,6 +638,9 @@ final class Page
         }
         if ($link !== null && $markdown) {
             throw new PdfException('cell() link is not supported with markdown: true');
+        }
+        if ($markdownStyle !== null && !$markdown) {
+            throw new PdfException('cell() markdownStyle requires markdown: true');
         }
         // Capture the link and its validated rectangle up front: a single non-null
         // check below then narrows the link, width, and height together for the
@@ -654,7 +658,7 @@ final class Page
             $linkRect = ['link' => $link, 'w' => $w, 'h' => $h];
         }
         if ($markdown && $text !== '') {
-            return $this->renderMarkdownCell($x, $y, $w, $h, $text, $border, $fill, $padding, $ln, $direction);
+            return $this->renderMarkdownCell($x, $y, $w, $h, $text, $border, $fill, $padding, $ln, $direction, $markdownStyle ?? MarkdownStyle::default());
         }
         if ($w !== null && $w <= 0) {
             throw new PdfException('Cell width must be positive, got ' . $w);
@@ -1008,7 +1012,8 @@ final class Page
         ?Color $fill,
         float|CellPadding|null $padding,
         NextPosition $ln,
-        ?Direction $direction = null,
+        ?Direction $direction,
+        MarkdownStyle $style,
     ): CellResult {
         if ($w === null) {
             throw new PdfException('Markdown cell requires an explicit width (w)');
@@ -1023,7 +1028,6 @@ final class Page
         $wPt = $this->toPt($w);
         $innerWidthPt = max(0.0, $wPt - $padLeftRightPt);
 
-        $style = MarkdownStyle::default();
         $ast = MarkdownParser::parse($text);
         $renderer = new BoxRenderer();
 
@@ -1049,7 +1053,7 @@ final class Page
             // Auto-break against the measured height, mirroring the text path: a
             // markdown cell that would overflow the bottom margin is re-rendered on
             // a fresh page (suppressing recursion via inHeaderRender there).
-            $broken = $this->maybeAutoBreakMarkdown($x, $y, $w, $this->fromPt($cellHeightPt), $text, $border, $fill, $padding, $ln, $direction);
+            $broken = $this->maybeAutoBreakMarkdown($x, $y, $w, $this->fromPt($cellHeightPt), $text, $border, $fill, $padding, $ln, $direction, $style);
             if ($broken !== null) {
                 return $broken;
             }
@@ -1136,7 +1140,8 @@ final class Page
         ?Color $fill,
         float|CellPadding|null $padding,
         NextPosition $ln,
-        ?Direction $direction = null,
+        ?Direction $direction,
+        MarkdownStyle $style,
     ): ?CellResult {
         if ($this->document === null
             || !$this->document->autoPageBreak()
@@ -1173,6 +1178,7 @@ final class Page
                 ln: $ln,
                 markdown: true,
                 direction: $direction,
+                markdownStyle: $style,
             );
         } finally {
             $newPage->inHeaderRender = false;
