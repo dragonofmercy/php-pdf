@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.14.0] - 2026-12-29
 
 ### Added
 - `MarkdownStyle` can now set the text and heading colors, the line height, the list bullets, and the spacing around headings, list items, blocks and code: `withTextColor()`, `withHeadingColor()`, `withLineHeight()`, `withBulletGlyphs()`, `withHeadingSpacing()`, `withListItemSpacing()`, `withBlockSpacing()`, `withCodeBlockPadding()` ([#11](https://github.com/dragonofmercy/php-pdf/issues/11), requested by @reflexxion).
@@ -344,6 +344,7 @@ breaking changes are reserved for a future major version.
 - Byte-identity golden tests for rendered output, with paired `qpdf --check` structural validation.
 - Barcode output cross-validated against zxing-cpp and libdmtx; SVG validated by rendering with pdfium.
 
+[1.14.0]: https://github.com/dragonofmercy/php-pdf/releases/tag/v1.14.0
 [1.13.0]: https://github.com/dragonofmercy/php-pdf/releases/tag/v1.13.0
 [1.12.5]: https://github.com/dragonofmercy/php-pdf/releases/tag/v1.12.5
 [1.12.4]: https://github.com/dragonofmercy/php-pdf/releases/tag/v1.12.4
