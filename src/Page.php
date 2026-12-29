@@ -1053,7 +1053,18 @@ final class Page
             // Auto-break against the measured height, mirroring the text path: a
             // markdown cell that would overflow the bottom margin is re-rendered on
             // a fresh page (suppressing recursion via inHeaderRender there).
-            $broken = $this->maybeAutoBreakMarkdown($x, $y, $w, $this->fromPt($cellHeightPt), $text, $border, $fill, $padding, $ln, $direction, $style);
+            $broken = $this->maybeAutoBreakMarkdown($y, $cellHeightPt, static fn (self $page): CellResult => $page->cell(
+                x: $x,
+                w: $w,
+                text: $text,
+                border: $border,
+                fill: $fill,
+                padding: $padding,
+                ln: $ln,
+                markdown: true,
+                direction: $direction,
+                markdownStyle: $style,
+            ));
             if ($broken !== null) {
                 return $broken;
             }
@@ -1127,22 +1138,13 @@ final class Page
     /**
      * Auto-page-break for {@see renderMarkdownCell()}. Mirrors {@see maybeAutoBreak()}
      * but uses the already-measured markdown cell height as the overflow estimate
-     * and re-renders via the markdown path on the new page. Returns null when no
-     * break is needed.
+     * and re-renders via $render on the new page. Returns null when no break is
+     * needed.
+     *
+     * @param \Closure(self): CellResult $render draws the same cell on the page it receives
      */
-    private function maybeAutoBreakMarkdown(
-        ?float $x,
-        ?float $y,
-        ?float $w,
-        float $cellHeight,
-        string $text,
-        ?Border $border,
-        ?Color $fill,
-        float|CellPadding|null $padding,
-        NextPosition $ln,
-        ?Direction $direction,
-        MarkdownStyle $style,
-    ): ?CellResult {
+    private function maybeAutoBreakMarkdown(?float $y, float $cellHeightPt, \Closure $render): ?CellResult
+    {
         if ($this->document === null
             || !$this->document->autoPageBreak()
             || $this->inHeaderRender
@@ -1159,27 +1161,14 @@ final class Page
         }
 
         $bottomLimitPt = $this->pageHeight - $this->toPt($this->document->margins()->bottom);
-        if ($resolvedYPt + $this->toPt($cellHeight) <= $bottomLimitPt + self::OVERFLOW_EPSILON_PT) {
+        if ($resolvedYPt + $cellHeightPt <= $bottomLimitPt + self::OVERFLOW_EPSILON_PT) {
             return null;
         }
 
         $newPage = $this->document->addPage();
         $newPage->inHeaderRender = true;
         try {
-            return $newPage->cell(
-                x: $x,
-                y: null,
-                w: $w,
-                h: null,
-                text: $text,
-                border: $border,
-                fill: $fill,
-                padding: $padding,
-                ln: $ln,
-                markdown: true,
-                direction: $direction,
-                markdownStyle: $style,
-            );
+            return $render($newPage);
         } finally {
             $newPage->inHeaderRender = false;
         }
