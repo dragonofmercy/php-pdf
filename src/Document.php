@@ -251,6 +251,30 @@ final class Document
     }
 
     /**
+     * Appends pages of an existing PDF, each on a new page of the same size.
+     * Merge, extract and split are all built on this. The look is kept, but
+     * links, form fields, bookmarks and annotations are not. The document's
+     * header and footer are drawn over the appended pages; the format used by
+     * the next addPage() is left unchanged.
+     *
+     * @param ImportedPdf|string $source a file path, or a PDF opened with
+     *     importPdf() / importPdfBytes() (passwords, in-memory bytes, reuse)
+     * @param list<int>|null $pages 1-based page numbers in output order, null for all
+     */
+    public function appendPdf(ImportedPdf|string $source, ?array $pages = null): self
+    {
+        if (is_string($source)) {
+            $source = $this->importPdf($source);
+        }
+        // Resolve every page first, so a bad number leaves the document untouched.
+        $templates = array_map($source->page(...), $pages ?? range(1, $source->pageCount()));
+        foreach ($templates as $template) {
+            $this->createPage($template->widthPt(), $template->heightPt(), $template);
+        }
+        return $this;
+    }
+
+    /**
      * Assigns (or returns) the document-wide short name for an imported page
      * template (Tpl1, Tpl2, ...).
      *
@@ -787,7 +811,11 @@ final class Document
             $this->lastOrientation,
             $this->unit,
         );
+        return $this->createPage($widthPoints, $heightPoints);
+    }
 
+    private function createPage(float $widthPoints, float $heightPoints, ?ImportedPageTemplate $background = null): Page
+    {
         $page = new Page(
             pageWidth: $widthPoints,
             pageHeight: $heightPoints,
@@ -804,6 +832,10 @@ final class Document
         );
         $page->setPageNumber(++$this->pageCounter);
         $this->currentPage = $page;
+        // Before the header, so an opaque source page (a scan) does not hide it.
+        if ($background !== null) {
+            $page->template($background, 0, 0);
+        }
         if ($this->header !== null) {
             // Restore the font state after the header runs so the body picks up
             // the page defaults (or whatever the caller set previously), not the

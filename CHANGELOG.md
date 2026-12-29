@@ -8,7 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `Document::appendPdf()` appends all or selected pages of an existing PDF, to merge, extract or split files ([#6](https://github.com/dragonofmercy/php-pdf/issues/6), requested by @samsong).
 - `cell(markdown: true)` accepts a `markdownStyle`, like `markdown()` already does with `style`.
+
+### Changed
+- Pages imported from the same PDF now share their fonts and images instead of each embedding a copy, so the output is much smaller.
 
 ### Fixed
 - Markdown code blocks no longer end with an extra blank line.
