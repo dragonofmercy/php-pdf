@@ -9,10 +9,14 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
 
 /**
  * Shared post-serialization /Contents byte-surgery for signatures and document
- * timestamps. Locates the /Contents placeholder at or after $searchFrom, fills
+ * timestamps. Locates the signature placeholder at or after $searchFrom, fills
  * /ByteRange with the real offsets, hands the signed byte range to $sign, and
  * writes the returned DER (hex, padded) into /Contents - all in place so the
  * total byte length (and any xref offsets) is preserved.
+ *
+ * The placeholder is matched whole (empty /ByteRange, then /Contents with exactly
+ * $capacity zeros, as the dictionary emitters write it): other dictionaries, such
+ * as link annotations, have a /Contents of their own.
  */
 final readonly class ContentRangePatcher
 {
@@ -24,28 +28,25 @@ final readonly class ContentRangePatcher
      */
     public function patch(string $bytes, int $searchFrom, int $capacity, Closure $sign): string
     {
-        $needle = '/Contents <';
-        $contentsPos = strpos($bytes, $needle, $searchFrom);
-        if ($contentsPos === false) {
-            throw new PdfException('/Contents placeholder not found');
+        $placeholder = '/ByteRange ' . SignatureDictionaryEmitter::BYTERANGE_PLACEHOLDER
+            . ' /Contents <' . str_repeat('0', $capacity) . '>';
+        $pos = strpos($bytes, $placeholder, $searchFrom);
+        if ($pos === false) {
+            throw new PdfException(sprintf('No /ByteRange and /Contents placeholder of %d hex chars found in output', $capacity));
         }
-        // The needle ends with the opening '<', so its position is fixed.
-        $lt = $contentsPos + strlen($needle) - 1;
-        $gt = strpos($bytes, '>', $lt);
-        if ($gt === false) {
-            throw new PdfException('Unterminated /Contents placeholder');
+        $end = $pos + strlen($placeholder);
+        if (strpos($bytes, $placeholder, $end) !== false) {
+            throw new PdfException('Multiple /Contents placeholders found; expected a single one to sign');
         }
+        $gt = $end - 1;
+        $lt = $gt - $capacity - 1;
         $len = strlen($bytes);
 
         $byteRange = sprintf('[0 %010d %010d %010d]', $lt, $gt + 1, $len - ($gt + 1));
         if (strlen($byteRange) !== strlen(SignatureDictionaryEmitter::BYTERANGE_PLACEHOLDER)) {
             throw new PdfException('Computed /ByteRange exceeds the reserved placeholder width');
         }
-        $brPos = strpos($bytes, SignatureDictionaryEmitter::BYTERANGE_PLACEHOLDER, $searchFrom);
-        if ($brPos === false) {
-            throw new PdfException('/ByteRange placeholder not found');
-        }
-        $bytes = substr_replace($bytes, $byteRange, $brPos, strlen(SignatureDictionaryEmitter::BYTERANGE_PLACEHOLDER));
+        $bytes = substr_replace($bytes, $byteRange, $pos + strlen('/ByteRange '), strlen($byteRange));
 
         $signedData = substr($bytes, 0, $lt) . substr($bytes, $gt + 1);
         $der = $sign($signedData);

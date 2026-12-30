@@ -7,11 +7,23 @@ namespace DragonOfMercy\PhpPdf\Tests\Golden;
 use DateTimeImmutable;
 use DateTimeZone;
 use DragonOfMercy\PhpPdf\Document;
+use DragonOfMercy\PhpPdf\Font;
 use DragonOfMercy\PhpPdf\Form\SignatureField;
+use DragonOfMercy\PhpPdf\Outline\Destination;
+use DragonOfMercy\PhpPdf\Outline\Link;
+use DragonOfMercy\PhpPdf\PdfEditor;
+use DragonOfMercy\PhpPdf\Reader\PdfReader;
+use DragonOfMercy\PhpPdf\Signature\SignatureAppearance;
+use DragonOfMercy\PhpPdf\Signature\SignatureDictionaryEmitter;
 use DragonOfMercy\PhpPdf\Signature\SigningCertificate;
 use DragonOfMercy\PhpPdf\Signature\Tsa;
 use DragonOfMercy\PhpPdf\Tests\Support\TestCertificate;
 use DragonOfMercy\PhpPdf\Tests\Support\TestTsa;
+use DragonOfMercy\PhpPdf\Writer\Object\IndirectObject;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
+use DragonOfMercy\PhpPdf\Writer\Object\RawValue;
+use DragonOfMercy\PhpPdf\Writer\PdfWriter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
@@ -21,13 +33,13 @@ final class MultipleSignaturesTest extends TestCase
     /**
      * Verifies the i-th detached signature in document order against its byte
      * range. $certPems are the signer certs in the same order as the /ByteRange
-     * entries appear in the file.
+     * entries appear in the file. Unfilled (all-zero) entries are not counted.
      *
      * @param list<string> $certPems
      */
     private function assertAllSignaturesVerify(string $openssl, string $bytes, array $certPems): void
     {
-        if (preg_match_all('~/ByteRange \[0 (\d{10}) (\d{10}) (\d{10})\]~', $bytes, $all, PREG_SET_ORDER) === false) {
+        if (preg_match_all('~/ByteRange \[0 (?!0{10})(\d{10}) (\d{10}) (\d{10})\]~', $bytes, $all, PREG_SET_ORDER) === false) {
             self::fail('ByteRange scan failed');
         }
         self::assertCount(count($certPems), $all, 'one ByteRange per signature');
@@ -86,6 +98,80 @@ final class MultipleSignaturesTest extends TestCase
         $bytes = $doc->output();
 
         $this->assertAllSignaturesVerify($openssl, $bytes, [$genA['certPem'], $genB['certPem']]);
+    }
+
+    /** Links and bookmarks carry text that can look like the space reserved for a signature. */
+    #[DataProvider('lookalikeSigners')]
+    public function testLookalikeTextIsNotTakenForTheSignature(string $path): void
+    {
+        $openssl = (new ExecutableFinder())->find('openssl');
+        if ($openssl === null || !function_exists('openssl_cms_sign')) {
+            self::markTestSkipped('openssl unavailable');
+        }
+        $gen = TestCertificate::generate();
+        $cred = SigningCertificate::fromPkcs12Bytes($gen['p12'], $gen['password']);
+        $lookalike = '/ByteRange [0 0000000000 0000000000 0000000000] /Contents <00000000>';
+
+        $doc = TaggingGoldenTest::buildUaLinksDocument();
+        $page = $doc->addPage();
+        $page->setFont(Font::custom('Body'), 12.0);
+        $page->cell(w: 80.0, h: 8.0, text: 'Link', link: Link::url('https://example.com'), linkAlt: $lookalike);
+        $doc->outline()->add($lookalike, Destination::page(0));
+
+        $signatures = 1;
+        if ($path === 'sign') {
+            $page->field(SignatureField::invisible('sig'));
+            $doc->sign($cred, 'sig', reason: $lookalike);
+            $bytes = $doc->output();
+        } elseif ($path === 'sign then addSignature') {
+            $page->field(SignatureField::invisible('sig'));
+            $doc->sign($cred, 'sig', reason: $lookalike);
+            $doc->addSignature($cred, reason: $lookalike);
+            $signatures = 2;
+            $bytes = $doc->output();
+        } else {
+            $editor = PdfEditor::fromBytes($doc->output());
+            $editor->sign($cred, 'sig', reason: $lookalike);
+            $bytes = $editor->output();
+        }
+
+        $this->assertAllSignaturesVerify($openssl, $bytes, array_fill(0, $signatures, $gen['certPem']));
+        self::assertSame(2, PdfReader::fromBytes($bytes)->pageCount());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function lookalikeSigners(): iterable
+    {
+        yield 'sign' => ['sign'];
+        yield 'sign then addSignature' => ['sign then addSignature'];
+        yield 'PdfEditor::sign' => ['PdfEditor::sign'];
+    }
+
+    /** Signing visibly rewrites the page, annotations stored inside it included, before the signature. */
+    public function testInlineAnnotationTextIsNotTakenForTheSignature(): void
+    {
+        $openssl = (new ExecutableFinder())->find('openssl');
+        if ($openssl === null || !function_exists('openssl_cms_sign')) {
+            self::markTestSkipped('openssl unavailable');
+        }
+        $gen = TestCertificate::generate();
+        $cred = SigningCertificate::fromPkcs12Bytes($gen['p12'], $gen['password']);
+        $note = '<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents <00000000> >>';
+        $source = (new PdfWriter())->write([
+            IndirectObject::of(1, 0, RawValue::of('<< /Type /Catalog /Pages 2 0 R >>')),
+            IndirectObject::of(2, 0, RawValue::of('<< /Type /Pages /Kids [3 0 R] /Count 1 >>')),
+            IndirectObject::of(3, 0, RawValue::of("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [{$note}] >>")),
+        ], PdfReference::to(1, 0));
+
+        $signed = PdfEditor::fromBytes($source)
+            ->sign($cred, 'sig', appearance: new SignatureAppearance(0, 20.0, 20.0, 120.0, 40.0, 'Signed'))
+            ->output();
+        $timestamped = PdfEditor::fromBytes($signed)->addDocumentTimestamp(Tsa::withClient(new TestTsa()))->output();
+
+        $this->assertAllSignaturesVerify($openssl, $signed, [$gen['certPem']]);
+        self::assertSame(2, substr_count($signed, '/Contents <00000000>'), 'the note is in the source and in the signing revision');
+        self::assertSame(3, substr_count($timestamped, '/Contents <00000000>'));
+        self::assertStringNotContainsString(SignatureDictionaryEmitter::BYTERANGE_PLACEHOLDER, $timestamped);
     }
 
     public function testThreeSignersNoBaseSignature(): void

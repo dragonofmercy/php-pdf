@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Attachments added out of alphabetical order could be missed by viewers that look them up by name. They are now sorted.
 - `addDocumentScript()` no longer fails on a numeric name such as `'10'`.
 - Bookmarks combined with attachments, PDF/A, `enablePdfUA()` or `enableTagging()` produced a damaged PDF that failed PDF/A and PDF/UA validation. The file is now valid.
+- `sign()` no longer throws "Multiple /Contents placeholders found" on a PDF/UA document that contains links, or when a text in the document looks like a signature.
 
 ## [1.15.0] - 2026-12-29
 
