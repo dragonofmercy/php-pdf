@@ -970,7 +970,7 @@ final class Renderer
         if (!OutputLimit::fits(self::filterPeakBytes($wPx * $hPx, $filter))) {
             throw new PdfException(
                 "SVG filter region of {$wPx} x {$hPx} px needs more memory than memory_limit (" . ini_get('memory_limit')
-                . ') allows; lower the resolution with Document::setSvgFilterResolution() or raise memory_limit',
+                . ') allows; lower the resolution with setSvgFilterResolution() or raise memory_limit',
             );
         }
 

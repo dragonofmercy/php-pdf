@@ -71,7 +71,7 @@ final class RendererFilterTest extends TestCase
         $meta = Parser::parse($svg);
 
         $this->expectException(PdfException::class);
-        $this->expectExceptionMessage('the limit is 16000000; lower the resolution with Document::setSvgFilterResolution()');
+        $this->expectExceptionMessage('the limit is 16000000; lower the resolution with setSvgFilterResolution()');
         (new Renderer())->render($meta);
     }
 
@@ -142,7 +142,7 @@ final class RendererFilterTest extends TestCase
             // 1000 x 1000 px.
             $this->expectException(PdfException::class);
             $this->expectExceptionMessage(
-                "memory_limit ({$limit}) allows; lower the resolution with Document::setSvgFilterResolution() or raise memory_limit",
+                "memory_limit ({$limit}) allows; lower the resolution with setSvgFilterResolution() or raise memory_limit",
             );
             $renderer->render(Parser::parse($svg(200)));
         } finally {

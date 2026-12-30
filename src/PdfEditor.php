@@ -98,6 +98,9 @@ final class PdfEditor
     private ?array $lastCustom = null;
     private Orientation $lastOrientation = Orientation::PORTRAIT;
 
+    /** Raster resolution (DPI) used when rasterizing SVG filter subtrees. */
+    private int $svgFilterDpi = Renderer::DEFAULT_FILTER_DPI;
+
     private function __construct(string $bytes, ?string $password = null)
     {
         if (!str_starts_with($bytes, '%PDF-')) {
@@ -147,6 +150,22 @@ final class PdfEditor
     public static function fromBytes(string $bytes, ?string $password = null): self
     {
         return new self($bytes, $password);
+    }
+
+    /**
+     * Sets the raster resolution (DPI) used when SVG filter subtrees are
+     * rasterized into image XObjects on appended pages. Higher values yield
+     * sharper filter output at the cost of larger PDFs. Initial value is 150.
+     * Each filtered region is limited to 2000 px per side, and SVG files whose
+     * filters are too heavy at this resolution throw a PdfException.
+     */
+    public function setSvgFilterResolution(int $dpi): self
+    {
+        if ($dpi < 1) {
+            throw new PdfException("SVG filter resolution must be positive, got {$dpi}");
+        }
+        $this->svgFilterDpi = $dpi;
+        return $this;
     }
 
     public function setTitle(string $title): self
@@ -682,7 +701,7 @@ final class PdfEditor
             fontRegistry: $this->fontRegistry,
             fontResolver: $this->fontResolver,
             imageRegistry: $this->imageRegistry,
-            svgFilterDpi: Renderer::DEFAULT_FILTER_DPI,
+            svgFilterDpi: $this->svgFilterDpi,
             glyphUsage: $this->glyphUsage,
             unit: $this->unit,
             customFontFamilies: $this->customFontFamilies,

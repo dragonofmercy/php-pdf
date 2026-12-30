@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `PdfEditor::setSvgFilterResolution(int $dpi)`: choose the SVG filter resolution of appended pages.
+
 ### Changed
-- SVG filters (blur, drop shadow) are now rasterized at 150 dpi instead of 300, which takes about four times less memory and time. Call `Document::setSvgFilterResolution(300)` to get the previous resolution.
+- SVG filters (blur, drop shadow) are now rasterized at 150 dpi instead of 300, which is about 4x faster and takes about 3x less memory. Call `setSvgFilterResolution(300)` on `Document` or `PdfEditor` to get the previous resolution. Pages appended with `PdfEditor` follow the same default.
 
 ### Fixed
 - AES-256 encrypted PDFs could be rejected with "invalid password" or open as garbage (about one password hash in eight was wrong). Reading valid AES-256 files from other tools no longer fails for the same reason.

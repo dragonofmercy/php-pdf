@@ -26,7 +26,7 @@ final class FilterBudget
         if ($this->spent > self::MAX_OPERATIONS) {
             throw new PdfException(
                 'SVG filters are too heavy to rasterize: ' . $this->spent . ' pixel operations or more, the limit is '
-                . self::MAX_OPERATIONS . '; lower the resolution with Document::setSvgFilterResolution()',
+                . self::MAX_OPERATIONS . '; lower the resolution with setSvgFilterResolution()',
             );
         }
     }
