@@ -12,6 +12,7 @@ use DragonOfMercy\PhpPdf\Reader\Filter\StreamDecoder;
 use DragonOfMercy\PhpPdf\Reader\Lexer;
 use DragonOfMercy\PhpPdf\Reader\ObjectParser;
 use DragonOfMercy\PhpPdf\Reader\ReadStream;
+use DragonOfMercy\PhpPdf\Tests\Support\MemoryLimit;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -111,15 +112,12 @@ final class StreamDecoderTest extends TestCase
     public function testAsciiHexInputTooLargeForAvailableMemoryThrows(): void
     {
         $data = str_repeat('0', 8 << 20) . ' >';
-        $limit = (string) ini_get('memory_limit');
-        ini_set('memory_limit', (string) (memory_get_usage(true) + (12 << 20)));
-        try {
-            $this->expectException(PdfParseException::class);
-            $this->expectExceptionMessage('ASCIIHexDecode input is larger than');
+        $this->expectException(PdfParseException::class);
+        $this->expectExceptionMessage('ASCIIHexDecode input is larger than');
+
+        MemoryLimit::withHeadroom(12 << 20, function () use ($data): void {
             AsciiHexDecoder::decode($data);
-        } finally {
-            ini_set('memory_limit', $limit);
-        }
+        });
     }
 
     /** @return iterable<string, array{\Closure(string): string, string}> */
@@ -135,14 +133,11 @@ final class StreamDecoderTest extends TestCase
     #[DataProvider('expandingStreams')]
     public function testStreamExpandingPastAvailableMemoryThrows(\Closure $decode, string $data): void
     {
-        $limit = (string) ini_get('memory_limit');
-        ini_set('memory_limit', (string) (memory_get_usage(true) + (12 << 20)));
-        try {
-            $this->expectException(PdfParseException::class);
-            $this->expectExceptionMessage('expands past');
+        $this->expectException(PdfParseException::class);
+        $this->expectExceptionMessage('expands past');
+
+        MemoryLimit::withHeadroom(12 << 20, function () use ($data, $decode): void {
             $decode($data);
-        } finally {
-            ini_set('memory_limit', $limit);
-        }
+        });
     }
 }

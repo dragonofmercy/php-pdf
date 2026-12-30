@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - SVG filters (blur, drop shadow) are now rasterized at 150 dpi instead of 300, which is about 4x faster and takes about 3x less memory. Call `setSvgFilterResolution(300)` on `Document` or `PdfEditor` to get the previous resolution. Pages appended with `PdfEditor` follow the same default.
+- Shapes inside SVG filters are drawn faster: a drop shadow on a 288 x 288 element takes about 25% less time, with the same pixels.
 - The `dom`, `libxml` and `ctype` PHP extensions are now declared as required in `composer.json`.
 
 ### Fixed

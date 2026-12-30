@@ -52,80 +52,63 @@ final class PolygonFiller
             return;
         }
 
+        $evenOdd = $rule === FillRule::EVENODD;
+        $sampleCount = ($pxMax - $pxMin + 1) * 4;
         for ($py = $pyMin; $py <= $pyMax; $py++) {
-            // Only the edges crossing a sample line can change the result on it.
-            $crossing = [];
-            $crossingCount = 0;
+            /** @var array<int, int> $coveredByColumn covered samples of each pixel, by column offset from $pxMin */
+            $coveredByColumn = [];
             for ($sy = 0; $sy < 4; $sy++) {
                 $sampleY = $py + ($sy + 0.5) / 4.0;
-                $crossing[$sy] = [];
-                foreach ($edges as $edge) {
-                    if (($edge[1] > $sampleY) !== ($edge[3] > $sampleY)) {
-                        $crossing[$sy][] = $edge;
-                        $crossingCount++;
+                // An edge crossing the sample line counts for the samples on its left, a
+                // prefix of the line: record the winding change at the end of that prefix.
+                $deltas = [0 => 0];
+                foreach ($edges as [$x1, $y1, $x2, $y2]) {
+                    if (($y1 > $sampleY) === ($y2 > $sampleY)) {
+                        continue;
                     }
-                }
-            }
-            if ($crossingCount === 0) {
-                continue;
-            }
-
-            for ($px = $pxMin; $px <= $pxMax; $px++) {
-                $covered = 0;
-
-                for ($sy = 0; $sy < 4; $sy++) {
-                    for ($sx = 0; $sx < 4; $sx++) {
-                        $sampleX = $px + ($sx + 0.5) / 4.0;
-                        $sampleY = $py + ($sy + 0.5) / 4.0;
-
-                        $inside = false;
-
-                        if ($rule === FillRule::EVENODD) {
-                            $parity = false;
-                            foreach ($crossing[$sy] as [$x1, $y1, $x2, $y2]) {
-                                if (($y1 > $sampleY) !== ($y2 > $sampleY)) {
-                                    $xIntersect = ($x2 - $x1) * ($sampleY - $y1) / ($y2 - $y1) + $x1;
-                                    if ($sampleX < $xIntersect) {
-                                        $parity = !$parity;
-                                    }
-                                }
-                            }
-                            $inside = $parity;
+                    $upward = $y1 <= $sampleY;
+                    $dy = $y2 - $y1;
+                    $cross = ($x2 - $x1) * ($sampleY - $y1);
+                    $xIntersect = $cross / $dy + $x1;
+                    // Bisect with the exact per-sample test, so rounding cannot move the boundary.
+                    $low = 0;
+                    $high = $sampleCount;
+                    while ($low < $high) {
+                        $middle = ($low + $high) >> 1;
+                        $sampleX = $pxMin + ($middle + 0.5) / 4.0;
+                        if ($evenOdd) {
+                            $isLeft = $sampleX < $xIntersect;
                         } else {
-                            // NONZERO winding number.
-                            $winding = 0;
-                            foreach ($crossing[$sy] as [$x1, $y1, $x2, $y2]) {
-                                if ($y1 <= $sampleY) {
-                                    if ($y2 > $sampleY) {
-                                        // Upward crossing: check if point is left of edge.
-                                        $isLeft = ($x2 - $x1) * ($sampleY - $y1) - ($sampleX - $x1) * ($y2 - $y1);
-                                        if ($isLeft > 0.0) {
-                                            $winding++;
-                                        }
-                                    }
-                                } else {
-                                    if ($y2 <= $sampleY) {
-                                        // Downward crossing: check if point is right of edge.
-                                        $isLeft = ($x2 - $x1) * ($sampleY - $y1) - ($sampleX - $x1) * ($y2 - $y1);
-                                        if ($isLeft < 0.0) {
-                                            $winding--;
-                                        }
-                                    }
-                                }
-                            }
-                            $inside = $winding !== 0;
+                            $side = $cross - ($sampleX - $x1) * $dy;
+                            $isLeft = $upward ? $side > 0.0 : $side < 0.0;
                         }
-
-                        if ($inside) {
-                            $covered++;
+                        if ($isLeft) {
+                            $low = $middle + 1;
+                        } else {
+                            $high = $middle;
                         }
                     }
+                    $deltas[$low] = ($deltas[$low] ?? 0) + ($upward || $evenOdd ? 1 : -1);
                 }
 
-                if ($covered === 0) {
-                    continue;
+                krsort($deltas);
+                $winding = 0;
+                $end = 0;
+                foreach ($deltas as $start => $delta) {
+                    // $winding holds for the samples $start to $end - 1.
+                    if ($evenOdd ? $winding % 2 !== 0 : $winding !== 0) {
+                        for ($i = $start; $i < $end; $i = $next) {
+                            $next = min($end, ($i | 3) + 1);
+                            $coveredByColumn[$i >> 2] = ($coveredByColumn[$i >> 2] ?? 0) + $next - $i;
+                        }
+                    }
+                    $winding += $delta;
+                    $end = $start;
                 }
+            }
 
+            foreach ($coveredByColumn as $column => $covered) {
+                $px = $pxMin + $column;
                 $coverage = $covered / 16.0;
                 $srcA = $a * $coverage;
 

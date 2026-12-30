@@ -384,11 +384,7 @@ final class TtfParser
         }
         $cursor += $segCountX2;
         for ($i = 0; $i < $segCount; $i++) {
-            $delta = SfntReader::u16($bytes, $cursor + $i * 2);
-            if ($delta >= 0x8000) {
-                $delta -= 0x10000;
-            }
-            $idDeltas[] = $delta;
+            $idDeltas[] = SfntReader::i16($bytes, $cursor + $i * 2);
         }
         $cursor += $segCountX2;
         $idRangeOffsetsBase = $cursor;

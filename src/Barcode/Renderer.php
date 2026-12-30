@@ -73,8 +73,10 @@ final class Renderer
      */
     public static function padMatrix(array $matrix, int $quiet): array
     {
-        $size = count($matrix);
-        $width = $size + 2 * $quiet;
+        if ($matrix === []) {
+            return [];
+        }
+        $width = count($matrix[0]) + 2 * $quiet;
         $emptyRow = array_fill(0, $width, false);
         $result = [];
         for ($i = 0; $i < $quiet; $i++) {

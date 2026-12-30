@@ -9,6 +9,7 @@ use DragonOfMercy\PhpPdf\Image;
 use DragonOfMercy\PhpPdf\Image\ImageEmbedder;
 use DragonOfMercy\PhpPdf\Image\PngColorType;
 use DragonOfMercy\PhpPdf\Image\PngMetadata;
+use DragonOfMercy\PhpPdf\Tests\Support\MemoryLimit;
 use DragonOfMercy\PhpPdf\Tests\Support\TestImageFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -205,15 +206,12 @@ final class PngMetadataTest extends TestCase
     public function testRejectsTransparentImageThatDoesNotFitInMemoryLimit(): void
     {
         $png = self::png(10000, 10000, 8, 6, '');
-        $memoryLimit = (string) ini_get('memory_limit');
-        ini_set('memory_limit', (string) (memory_get_usage(true) + 64 * 1024 * 1024));
-        try {
-            $this->expectException(PdfException::class);
-            $this->expectExceptionMessage('PNG image of 10000x10000 pixels needs more memory');
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('PNG image of 10000x10000 pixels needs more memory');
+
+        MemoryLimit::withHeadroom(64 * 1024 * 1024, function () use ($png): void {
             PngMetadata::parse($png);
-        } finally {
-            ini_set('memory_limit', $memoryLimit);
-        }
+        });
     }
 
     #[DataProvider('packedPalettes')]

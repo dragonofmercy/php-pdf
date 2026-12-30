@@ -239,8 +239,14 @@ final readonly class PngMetadata
 
         $mask = (1 << $bitDepth) - 1;
         $trnsLen = strlen($trns);
+        $indexes = implode('', array_map(chr(...), range(0, 255)));
+        $alphas = str_pad(substr($trns, 0, 256), 256, "\xFF");
         $alphaOut = '';
         for ($y = 0; $y < $height; $y++) {
+            if ($bitDepth === 8) {
+                $alphaOut .= "\x00" . strtr(substr($raw, $y * $width, $width), $indexes, $alphas);
+                continue;
+            }
             $row = '';
             for ($x = 0; $x < $width; $x++) {
                 // Indexes are packed from the high bits down; each row starts on a byte.

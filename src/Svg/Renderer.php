@@ -40,7 +40,6 @@ use DragonOfMercy\PhpPdf\Svg\Marker\MarkerPositioner;
 use DragonOfMercy\PhpPdf\Svg\Marker\MarkerUnits;
 use DragonOfMercy\PhpPdf\Svg\Marker\SvgMarker;
 use DragonOfMercy\PhpPdf\Image;
-use DragonOfMercy\PhpPdf\Svg\SvgClip;
 use DragonOfMercy\PhpPdf\Svg\SvgClipped;
 use DragonOfMercy\PhpPdf\Svg\SvgFiltered;
 use DragonOfMercy\PhpPdf\Svg\SvgGroup;
@@ -50,6 +49,17 @@ use DragonOfMercy\PhpPdf\Svg\TextPath\PathPolyline;
 
 /**
  * Translates an SvgMetadata tree into a PDF content-stream byte string.
+ *
+ * @phpstan-type RenderResult array{
+ *     bytes: string,
+ *     extGStates: array<string, array{ca: float, CA: float, smaskEmbeddedIndex: ?int}>,
+ *     patterns: array<string, string>,
+ *     patternRefs: list<array{name: string, embeddedIndex: int}>,
+ *     embeddedPatterns: list<EmbeddedPattern>,
+ *     embeddedMasks: list<EmbeddedMask>,
+ *     embeddedFilters: list<EmbeddedFilter>,
+ *     fonts: list<string>,
+ * }
  *
  * @internal
  */
@@ -97,18 +107,7 @@ final class Renderer
         $this->metricsRegistry = new MetricsRegistry();
     }
 
-    /**
-     * @return array{
-     *     bytes: string,
-     *     extGStates: array<string, array{ca: float, CA: float, smaskEmbeddedIndex: ?int}>,
-     *     patterns: array<string, string>,
-     *     patternRefs: list<array{name: string, embeddedIndex: int}>,
-     *     embeddedPatterns: list<EmbeddedPattern>,
-     *     embeddedMasks: list<EmbeddedMask>,
-     *     embeddedFilters: list<EmbeddedFilter>,
-     *     fonts: list<string>,
-     * }
-     */
+    /** @return RenderResult */
     public function render(SvgMetadata $svg, ?FontRegistry $fontRegistry = null, ?FontResolver $fontResolver = null): array
     {
         // Filters are slow: charge them all first, so a document over the budget throws at once.
@@ -122,18 +121,7 @@ final class Renderer
         return $this->renderPass($svg, $fontRegistry, $fontResolver);
     }
 
-    /**
-     * @return array{
-     *     bytes: string,
-     *     extGStates: array<string, array{ca: float, CA: float, smaskEmbeddedIndex: ?int}>,
-     *     patterns: array<string, string>,
-     *     patternRefs: list<array{name: string, embeddedIndex: int}>,
-     *     embeddedPatterns: list<EmbeddedPattern>,
-     *     embeddedMasks: list<EmbeddedMask>,
-     *     embeddedFilters: list<EmbeddedFilter>,
-     *     fonts: list<string>,
-     * }
-     */
+    /** @return RenderResult */
     private function renderPass(SvgMetadata $svg, ?FontRegistry $fontRegistry, ?FontResolver $fontResolver): array
     {
         $this->fontRegistry = $fontRegistry ?? new FontRegistry();
@@ -966,7 +954,9 @@ final class Renderer
         $wPx = max(1, (int) round($regionW * $pxPerUnit));
         $hPx = max(1, (int) round($regionH * $pxPerUnit));
 
-        $this->filterBudget->spend($wPx * $hPx * self::filterPasses($filter));
+        if ($this->measuringFilters) {
+            $this->filterBudget->spend($wPx * $hPx * self::filterPasses($filter));
+        }
         if (!OutputLimit::fits(self::filterPeakBytes($wPx * $hPx, $filter))) {
             throw new PdfException(
                 "SVG filter region of {$wPx} x {$hPx} px needs more memory than memory_limit (" . ini_get('memory_limit')
@@ -980,8 +970,8 @@ final class Renderer
             ->compose(SvgMatrix::translate(-$regionX, -$regionY));
 
         $rasterizer = new SubtreeRasterizer($this->embeddedImages, $this->filterBudget);
-        $rasterizer->charge($node->child, $deviceMatrix, $wPx, $hPx);
         if ($this->measuringFilters) {
+            $rasterizer->charge($node->child, $deviceMatrix, $wPx, $hPx);
             $this->hasFilters = true;
             return '';
         }

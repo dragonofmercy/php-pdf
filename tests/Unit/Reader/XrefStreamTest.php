@@ -7,6 +7,7 @@ namespace DragonOfMercy\PhpPdf\Tests\Unit\Reader;
 use DragonOfMercy\PhpPdf\Exception\PdfParseException;
 use DragonOfMercy\PhpPdf\Reader\XrefEntryKind;
 use DragonOfMercy\PhpPdf\Reader\XrefReader;
+use DragonOfMercy\PhpPdf\Tests\Support\MemoryLimit;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -156,14 +157,11 @@ final class XrefStreamTest extends TestCase
     public function testMoreEntriesThanAvailableMemoryThrows(): void
     {
         $pdf = self::pdfWithXrefStream([str_repeat("\x01\x01\x01", 1 << 18)], '[1 1 1]', 1 << 18);
-        $limit = (string) ini_get('memory_limit');
-        ini_set('memory_limit', (string) (memory_get_usage(true) + (16 << 20)));
-        try {
-            $this->expectException(PdfParseException::class);
-            $this->expectExceptionMessage('memory_limit');
+        $this->expectException(PdfParseException::class);
+        $this->expectExceptionMessage('memory_limit');
+
+        MemoryLimit::withHeadroom(16 << 20, function () use ($pdf): void {
             (new XrefReader($pdf, 0))->read();
-        } finally {
-            ini_set('memory_limit', $limit);
-        }
+        });
     }
 }

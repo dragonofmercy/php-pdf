@@ -18,6 +18,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
 use DragonOfMercy\PhpPdf\Reader\ReadStream;
+use DragonOfMercy\PhpPdf\Tests\Support\MemoryLimit;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -157,14 +158,11 @@ final class ObjectParserTest extends TestCase
     #[DataProvider('objectsTooLargeForMemory')]
     public function testObjectTooLargeForAvailableMemoryThrows(string $source): void
     {
-        $limit = (string) ini_get('memory_limit');
-        ini_set('memory_limit', (string) (memory_get_usage(true) + (12 << 20)));
-        try {
-            $this->expectException(PdfParseException::class);
-            $this->expectExceptionMessage('memory_limit');
+        $this->expectException(PdfParseException::class);
+        $this->expectExceptionMessage('memory_limit');
+
+        MemoryLimit::withHeadroom(12 << 20, function () use ($source): void {
             self::parse($source);
-        } finally {
-            ini_set('memory_limit', $limit);
-        }
+        });
     }
 }

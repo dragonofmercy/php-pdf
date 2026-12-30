@@ -21,6 +21,7 @@ use DragonOfMercy\PhpPdf\Svg\SvgMatrix;
 use DragonOfMercy\PhpPdf\Svg\SvgPaint;
 use DragonOfMercy\PhpPdf\Svg\SvgRect;
 use DragonOfMercy\PhpPdf\Svg\SvgText;
+use DragonOfMercy\PhpPdf\Tests\Support\MemoryLimit;
 use PHPUnit\Framework\TestCase;
 
 final class SubtreeRasterizerTest extends TestCase
@@ -70,15 +71,12 @@ final class SubtreeRasterizerTest extends TestCase
     public function testRejectsImageThatDoesNotFitInMemoryLimit(): void
     {
         $image = Image::fromBytes(self::redPng2x2(size: 3000));
-        $memoryLimit = (string) ini_get('memory_limit');
-        ini_set('memory_limit', (string) (memory_get_usage(true) + 64 * 1024 * 1024));
-        try {
-            $this->expectException(PdfException::class);
-            $this->expectExceptionMessage('Image of 3000x3000 pixels inside an SVG filter needs more memory');
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('Image of 3000x3000 pixels inside an SVG filter needs more memory');
+
+        MemoryLimit::withHeadroom(64 * 1024 * 1024, function () use ($image): void {
             (new SubtreeRasterizer([$image]))->rasterize(self::groupOfOneImage(), SvgMatrix::identity(), 4, 4);
-        } finally {
-            ini_set('memory_limit', $memoryLimit);
-        }
+        });
     }
 
     private static function groupOfOneImage(): SvgGroup

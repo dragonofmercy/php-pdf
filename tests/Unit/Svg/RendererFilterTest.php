@@ -8,6 +8,7 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Svg\EmbeddedFilter;
 use DragonOfMercy\PhpPdf\Svg\Parser;
 use DragonOfMercy\PhpPdf\Svg\Renderer;
+use DragonOfMercy\PhpPdf\Tests\Support\MemoryLimit;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -133,21 +134,16 @@ final class RendererFilterTest extends TestCase
         $svg = static fn (int $size): string => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">'
             . '<filter id="f"><feOffset/></filter><rect width="' . $size . '" height="' . $size . '" filter="url(#f)"/></svg>';
         $renderer = new Renderer(300);
-        $memoryLimit = (string) ini_get('memory_limit');
-        $limit = memory_get_usage(true) + 64 * 1024 * 1024;
-        ini_set('memory_limit', (string) $limit);
-        try {
+        MemoryLimit::withHeadroom(64 * 1024 * 1024, function () use ($renderer, $svg): void {
             self::assertCount(1, $renderer->render(Parser::parse($svg(10)))['embeddedFilters']);
 
             // 1000 x 1000 px.
             $this->expectException(PdfException::class);
             $this->expectExceptionMessage(
-                "memory_limit ({$limit}) allows; lower the resolution with setSvgFilterResolution() or raise memory_limit",
+                'memory_limit (' . ini_get('memory_limit') . ') allows; lower the resolution with setSvgFilterResolution() or raise memory_limit',
             );
             $renderer->render(Parser::parse($svg(200)));
-        } finally {
-            ini_set('memory_limit', $memoryLimit);
-        }
+        });
     }
 
     /**

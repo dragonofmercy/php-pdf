@@ -6,6 +6,7 @@ namespace DragonOfMercy\PhpPdf\Tests\Unit\Reader;
 
 use DragonOfMercy\PhpPdf\Exception\PdfParseException;
 use DragonOfMercy\PhpPdf\Reader\ObjectStreamReader;
+use DragonOfMercy\PhpPdf\Tests\Support\MemoryLimit;
 use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
@@ -77,14 +78,11 @@ final class ObjectStreamReaderTest extends TestCase
     public function testObjectTooLargeForAvailableMemoryThrows(): void
     {
         $reader = new ObjectStreamReader('12 0 [' . str_repeat('0 ', 1 << 18) . ']', count: 1, first: 5);
-        $limit = (string) ini_get('memory_limit');
-        ini_set('memory_limit', (string) (memory_get_usage(true) + (12 << 20)));
-        try {
-            $this->expectException(PdfParseException::class);
-            $this->expectExceptionMessage('memory_limit');
+        $this->expectException(PdfParseException::class);
+        $this->expectExceptionMessage('memory_limit');
+
+        MemoryLimit::withHeadroom(12 << 20, function () use ($reader): void {
             $reader->objectAt(0);
-        } finally {
-            ini_set('memory_limit', $limit);
-        }
+        });
     }
 }
