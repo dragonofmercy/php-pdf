@@ -32,10 +32,8 @@ final readonly class Ascii85Decoder
                 continue;
             }
             if ($byte === 'z' && $group === []) {
-                $out .= "\x00\x00\x00\x00"; // the only case where the output outgrows the input
-                if (strlen($out) > $maxLength) {
-                    throw new PdfParseException("ASCII85Decode output expands past {$maxLength} bytes");
-                }
+                $out .= "\x00\x00\x00\x00";
+                self::assertLength($out, $maxLength);
                 continue;
             }
             $code = ord($byte) - 33;
@@ -45,6 +43,7 @@ final readonly class Ascii85Decoder
             $group[] = $code;
             if (count($group) === 5) {
                 $out .= self::decodeGroup($group, 4);
+                self::assertLength($out, $maxLength);
                 $group = [];
             }
         }
@@ -57,8 +56,16 @@ final readonly class Ascii85Decoder
                 $group[] = 84; // pad with 'u'
             }
             $out .= self::decodeGroup($group, $remaining - 1);
+            self::assertLength($out, $maxLength);
         }
         return $out;
+    }
+
+    private static function assertLength(string $out, int $maxLength): void
+    {
+        if (strlen($out) > $maxLength) {
+            throw new PdfParseException("ASCII85Decode output expands past {$maxLength} bytes");
+        }
     }
 
     /** @param list<int> $group */

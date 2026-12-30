@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Reader;
 
 use DragonOfMercy\PhpPdf\Exception\PdfParseException;
+use DragonOfMercy\PhpPdf\Reader\Filter\OutputLimit;
 use DragonOfMercy\PhpPdf\Reader\Filter\StreamDecoder;
 use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
@@ -22,6 +23,9 @@ final readonly class XrefReader
     private const int XREF_RECOVERY_WINDOW = 512;
     /** Largest /Size or object number accepted, well past any real file and safe to add to. */
     private const int MAX_OBJECTS = 0x7FFFFFFF;
+    /** Measured peak for reading and merging a section (up to 313 bytes), then for the merge alone. */
+    private const int BYTES_PER_ENTRY = 320;
+    private const int BYTES_PER_MERGED_ENTRY = 160;
 
     public function __construct(
         private string $bytes,
@@ -48,6 +52,7 @@ final readonly class XrefReader
                 $newestIsStream = $section->usesXrefStreams;
                 $first = false;
             }
+            self::assertEntriesFit(count($entries) + count($section->entries), self::BYTES_PER_MERGED_ENTRY);
             foreach ($section->entries as $objectNumber => $entry) {
                 $entries[$objectNumber] ??= $entry; // first seen (newest revision) wins
             }
@@ -167,9 +172,7 @@ final readonly class XrefReader
         if ($size === null) {
             throw new PdfParseException("xref stream at offset {$offset} has no /Size entry");
         }
-        if ($size < 0 || $size > self::MAX_OBJECTS) {
-            throw new PdfParseException("xref stream at offset {$offset} has an out of range /Size of {$size}");
-        }
+        self::assertSize($size, "xref stream at offset {$offset}");
         $index = DictReader::intList($dict, 'Index') ?? [0, $size];
         if (count($index) % 2 !== 0) {
             throw new PdfParseException("xref stream at offset {$offset} has an odd /Index entry");
@@ -183,9 +186,7 @@ final readonly class XrefReader
             throw new PdfParseException("xref stream at offset {$offset} has zero-width rows");
         }
 
-        $entries = [];
-        $position = 0;
-        $available = strlen($data);
+        $total = 0;
         $indexCount = count($index);
         for ($pair = 0; $pair < $indexCount; $pair += 2) {
             $start = $index[$pair];
@@ -193,15 +194,25 @@ final readonly class XrefReader
             if ($start < 0 || $count < 0 || $start > $objectLimit - $count) {
                 throw new PdfParseException("xref stream at offset {$offset} has an out of range /Index pair [{$start} {$count}]");
             }
+            $total += $count;
+        }
+        $rows = intdiv(strlen($data), $rowLength);
+        if ($total > $rows) {
+            throw new PdfParseException(sprintf(
+                'Truncated xref stream at offset %d: needed %d more rows of %d bytes',
+                $offset,
+                $total - $rows,
+                $rowLength,
+            ));
+        }
+        self::assertEntriesFit($total, self::BYTES_PER_ENTRY);
+
+        $entries = [];
+        $position = 0;
+        for ($pair = 0; $pair < $indexCount; $pair += 2) {
+            $start = $index[$pair];
+            $count = $index[$pair + 1];
             for ($i = 0; $i < $count; $i++) {
-                if ($position + $rowLength > $available) {
-                    throw new PdfParseException(sprintf(
-                        'Truncated xref stream at offset %d: needed %d more rows of %d bytes',
-                        $offset,
-                        $count - $i,
-                        $rowLength,
-                    ));
-                }
                 $type = $widths[0] === 0 ? 1 : $this->bigEndian($data, $position, $widths[0]);
                 $field2 = $this->bigEndian($data, $position + $widths[0], $widths[1]);
                 $field3 = $this->bigEndian($data, $position + $widths[0] + $widths[1], $widths[2]);
@@ -219,6 +230,18 @@ final readonly class XrefReader
             }
         }
         return new XrefData($entries, $dict, usesXrefStreams: true);
+    }
+
+    private static function assertSize(int $size, string $where): void
+    {
+        if ($size < 0 || $size > self::MAX_OBJECTS) {
+            throw new PdfParseException("{$where} has an out of range /Size of {$size}");
+        }
+    }
+
+    private static function assertEntriesFit(int $count, int $bytesPerEntry): void
+    {
+        OutputLimit::assertFits($count * $bytesPerEntry, "Cross-reference data with {$count} entries");
     }
 
     private function bigEndian(string $data, int $offset, int $width): int
@@ -252,6 +275,7 @@ final readonly class XrefReader
             if ($start < 0 || $count < 0 || $start > self::MAX_OBJECTS - $count) {
                 throw new PdfParseException("Out of range xref subsection {$start} {$count} at offset {$token->offset}");
             }
+            self::assertEntriesFit(count($entries) + $count, self::BYTES_PER_ENTRY);
             for ($i = 0; $i < $count; $i++) {
                 $field1 = $lexer->next();
                 $field2 = $lexer->next();
@@ -273,6 +297,7 @@ final readonly class XrefReader
         if (!$trailer instanceof Dictionary) {
             throw new PdfParseException('The trailer is not a dictionary');
         }
+        self::assertSize(DictReader::int($trailer, 'Size') ?? 0, 'trailer');
         return new XrefData($entries, $trailer);
     }
 }

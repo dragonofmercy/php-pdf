@@ -122,4 +122,34 @@ final class XrefClassicTest extends TestCase
         $this->expectExceptionMessage('subsection');
         (new XrefReader($pdf, 0))->read();
     }
+
+    public function testMoreEntriesThanAvailableMemoryThrows(): void
+    {
+        $pdf = "%PDF-1.4\nxref\n0 131072\n" . str_repeat('0 0 n ', 1 << 17) . "trailer\n<< /Size 131072 >>\nstartxref\n9\n%%EOF\n";
+        $limit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + (8 << 20)));
+        try {
+            $this->expectException(PdfParseException::class);
+            $this->expectExceptionMessage('memory_limit');
+            (new XrefReader($pdf, 0))->read();
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function outOfRangeSizes(): iterable
+    {
+        yield 'huge' => ['9223372036854775807'];
+        yield 'negative' => ['-1'];
+    }
+
+    #[DataProvider('outOfRangeSizes')]
+    public function testOutOfRangeTrailerSizeThrows(string $size): void
+    {
+        $pdf = str_replace('/Size 3', "/Size {$size}", self::minimalPdf());
+        $this->expectException(PdfParseException::class);
+        $this->expectExceptionMessage('out of range /Size');
+        (new XrefReader($pdf, 0))->read();
+    }
 }

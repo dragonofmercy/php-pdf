@@ -73,4 +73,18 @@ final class ObjectStreamReaderTest extends TestCase
         $this->expectExceptionMessage('outside the object stream');
         (new ObjectStreamReader($data, count: 1, first: $first))->objectAt(0);
     }
+
+    public function testObjectTooLargeForAvailableMemoryThrows(): void
+    {
+        $reader = new ObjectStreamReader('12 0 [' . str_repeat('0 ', 1 << 18) . ']', count: 1, first: 5);
+        $limit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + (12 << 20)));
+        try {
+            $this->expectException(PdfParseException::class);
+            $this->expectExceptionMessage('memory_limit');
+            $reader->objectAt(0);
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+    }
 }

@@ -127,6 +127,8 @@ final class StreamDecoderTest extends TestCase
     {
         yield 'RunLength' => [RunLengthDecoder::decode(...), str_repeat("\x81a", 1 << 17)]; // 16 MB
         yield 'ASCII85' => [Ascii85Decoder::decode(...), str_repeat('z', 1 << 22)]; // 16 MB
+        yield 'RunLength literal runs' => [RunLengthDecoder::decode(...), str_repeat("\x7F" . str_repeat('a', 128), 1 << 16)]; // 8 MB
+        yield 'ASCII85 full groups' => [Ascii85Decoder::decode(...), str_repeat('!', 10 << 20)]; // 8 MB
     }
 
     /** @param \Closure(string): string $decode */

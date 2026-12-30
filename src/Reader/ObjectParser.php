@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Reader;
 
 use DragonOfMercy\PhpPdf\Exception\PdfParseException;
+use DragonOfMercy\PhpPdf\Reader\Filter\OutputLimit;
 use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\HexString;
 use DragonOfMercy\PhpPdf\Writer\Object\IndirectObject;
@@ -28,6 +29,9 @@ final readonly class ObjectParser
 {
     /** Far above any real file; unbounded recursion would exhaust the memory. */
     private const int MAX_NESTING_DEPTH = 500;
+    /** Room per collected item for growing the list and copying it into its final object. */
+    private const int BYTES_PER_ELEMENT = 64;
+    private const int BYTES_PER_ENTRY = 256;
 
     /**
      * @param ?\Closure(PdfReference): PdfObject $lengthResolver resolves an
@@ -134,6 +138,7 @@ final readonly class ObjectParser
                 throw new PdfParseException("Unterminated array at offset {$token->offset}");
             }
             $elements[] = $this->parseFromToken($token, $depth);
+            OutputLimit::assertFits(count($elements) * self::BYTES_PER_ELEMENT, "Array at offset {$open->offset}");
         }
     }
 
@@ -150,6 +155,7 @@ final readonly class ObjectParser
                 throw new PdfParseException("Expected a name as dictionary key at offset {$token->offset}, got '{$token->lexeme}'");
             }
             $entries[] = [Name::of($token->lexeme), $this->parseFromToken($this->lexer->next(), $depth)];
+            OutputLimit::assertFits(count($entries) * self::BYTES_PER_ENTRY, "Dictionary at offset {$open->offset}");
         }
         $dict = Dictionary::fromEntries($entries);
         if (!$this->lexer->peek()->isKeyword('stream')) {

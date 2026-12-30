@@ -23,17 +23,29 @@ final readonly class FlateDecoder
     ): string {
         // inflating peaks at 2.2 times the output (growing buffer plus result), undoing a predictor at 4 times
         $maxLength = OutputLimit::bytes($predictor > 1 ? 5 : 3);
-        $out = @gzuncompress($data, $maxLength);
-        if ($out === false) {
-            // tolerate streams written as raw deflate (no zlib wrapper) or
-            // with a corrupt adler checksum
-            $out = @gzinflate($data, $maxLength);
+        $warnings = '';
+        // zlib tells the cap from corrupt data only through the warning text
+        set_error_handler(static function (int $severity, string $message) use (&$warnings): bool {
+            $warnings .= $message;
+            return true;
+        });
+        try {
+            $out = gzuncompress($data, $maxLength);
+            if ($out === false) {
+                // tolerate streams written as raw deflate (no zlib wrapper) or
+                // with a corrupt adler checksum
+                $out = gzinflate($data, $maxLength);
+            }
+            if ($out === false) {
+                $out = gzinflate(substr($data, 2), $maxLength);
+            }
+        } finally {
+            restore_error_handler();
         }
         if ($out === false) {
-            $out = @gzinflate(substr($data, 2), $maxLength);
-        }
-        if ($out === false) {
-            throw new PdfParseException("FlateDecode failed: data is not valid zlib or raw deflate, or inflates past {$maxLength} bytes");
+            throw new PdfParseException(str_contains($warnings, 'insufficient memory')
+                ? "FlateDecode failed: stream inflates past {$maxLength} bytes, the most allowed with memory_limit at " . ini_get('memory_limit')
+                : 'FlateDecode failed: data is not valid zlib or raw deflate');
         }
         if ($predictor > 1) {
             return PredictorDecoder::apply($out, $predictor, $colors, $bitsPerComponent, $columns);

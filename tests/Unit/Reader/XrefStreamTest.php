@@ -152,4 +152,18 @@ final class XrefStreamTest extends TestCase
         $this->expectExceptionMessage($message);
         (new XrefReader($pdf, 0))->read();
     }
+
+    public function testMoreEntriesThanAvailableMemoryThrows(): void
+    {
+        $pdf = self::pdfWithXrefStream([str_repeat("\x01\x01\x01", 1 << 18)], '[1 1 1]', 1 << 18);
+        $limit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + (16 << 20)));
+        try {
+            $this->expectException(PdfParseException::class);
+            $this->expectExceptionMessage('memory_limit');
+            (new XrefReader($pdf, 0))->read();
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+    }
 }

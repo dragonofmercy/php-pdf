@@ -145,4 +145,26 @@ final class ObjectParserTest extends TestCase
     {
         self::assertInstanceOf(PdfArray::class, self::parse(str_repeat('[', 500) . str_repeat(']', 500)));
     }
+
+    /** @return iterable<string, array{string}> */
+    public static function objectsTooLargeForMemory(): iterable
+    {
+        yield 'array' => ['[' . str_repeat('0 ', 1 << 18) . ']'];
+        yield 'dictionary' => ['<<' . str_repeat('/A 0 ', 1 << 17) . '>>'];
+        yield 'many small arrays' => ['[' . str_repeat('[0 0 0 0] ', 1 << 16) . ']'];
+    }
+
+    #[DataProvider('objectsTooLargeForMemory')]
+    public function testObjectTooLargeForAvailableMemoryThrows(string $source): void
+    {
+        $limit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + (12 << 20)));
+        try {
+            $this->expectException(PdfParseException::class);
+            $this->expectExceptionMessage('memory_limit');
+            self::parse($source);
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+    }
 }

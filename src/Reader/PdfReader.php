@@ -194,7 +194,7 @@ final class PdfReader
     public function maxObjectNumber(): int
     {
         $highest = $this->xref->entries === [] ? 0 : max(array_keys($this->xref->entries));
-        $size = DictReader::int($this->xref->trailer, 'Size', $this->resolve(...)) ?? 0;
+        $size = DictReader::int($this->xref->trailer, 'Size') ?? 0; // direct per spec, range checked by XrefReader
         return max($highest, $size - 1);
     }
 

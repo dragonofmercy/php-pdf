@@ -8,6 +8,7 @@ use DragonOfMercy\PhpPdf\Exception\PdfParseException;
 use DragonOfMercy\PhpPdf\Reader\Filter\FlateDecoder;
 use DragonOfMercy\PhpPdf\Reader\Filter\PredictorDecoder;
 use PHPUnit\Framework\Attributes\DataProvider;
+use DragonOfMercy\PhpPdf\Reader\Filter\OutputLimit;
 use PHPUnit\Framework\TestCase;
 
 final class FlateDecoderTest extends TestCase
@@ -134,6 +135,37 @@ final class FlateDecoderTest extends TestCase
             $this->expectException(PdfParseException::class);
             $this->expectExceptionMessage('inflates past');
             FlateDecoder::decode($bomb);
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+    }
+
+    public function testCapMessageNamesMemoryLimitAndCorruptDataDoesNot(): void
+    {
+        $data = gzcompress(str_repeat("\x00", 8 << 20));
+        self::assertIsString($data);
+        $limit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + (12 << 20)));
+        try {
+            FlateDecoder::decode($data);
+            self::fail('Expected the output cap to be hit');
+        } catch (PdfParseException $e) {
+            self::assertStringContainsString('memory_limit', $e->getMessage());
+            self::assertStringNotContainsString('not valid', $e->getMessage());
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+
+        $this->expectExceptionObject(new PdfParseException('FlateDecode failed: data is not valid zlib or raw deflate'));
+        FlateDecoder::decode('definitely not deflate');
+    }
+
+    public function testCapNeverDropsBelowOneMegabyte(): void
+    {
+        $limit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + (2 << 20)));
+        try {
+            self::assertSame(1 << 20, OutputLimit::bytes(5));
         } finally {
             ini_set('memory_limit', $limit);
         }

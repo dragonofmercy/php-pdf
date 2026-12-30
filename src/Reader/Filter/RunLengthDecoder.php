@@ -32,16 +32,16 @@ final readonly class RunLengthDecoder
                 }
                 $out .= substr($data, $pos, $count);
                 $pos += $count;
-                continue;
+            } else {
+                if ($pos >= $length) {
+                    throw new PdfParseException("RunLengthDecode repeat run truncated at offset {$pos}");
+                }
+                $out .= str_repeat($data[$pos], 257 - $control);
+                $pos++;
             }
-            if ($pos >= $length) {
-                throw new PdfParseException("RunLengthDecode repeat run truncated at offset {$pos}");
-            }
-            $out .= str_repeat($data[$pos], 257 - $control);
             if (strlen($out) > $maxLength) {
                 throw new PdfParseException("RunLengthDecode output expands past {$maxLength} bytes");
             }
-            $pos++;
         }
         return $out; // missing EOD tolerated
     }
