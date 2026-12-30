@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Markdown;
 
+use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Font;
 use DragonOfMercy\PhpPdf\Image;
 use DragonOfMercy\PhpPdf\Text\Arabic\ArabicShaper;
@@ -1306,12 +1307,17 @@ final class BoxRenderer
     /**
      * Resolves an image source: a `data:` URI is decoded in place, otherwise the
      * src is treated as a filesystem path (Image throws PdfException when the
-     * file is unreadable).
+     * file is unreadable). Stream wrappers and URLs are rejected: Markdown is
+     * often end-user input.
      */
     private function loadImage(string $src): Image
     {
         if (str_starts_with($src, 'data:')) {
             return Image::fromBase64($src);
+        }
+
+        if (str_contains($src, '://') || stripos($src, 'phar:') === 0) {
+            throw new PdfException('Markdown image source must be a local path or a data: URI, got "' . $src . '"');
         }
 
         return Image::fromFile($src);

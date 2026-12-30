@@ -102,6 +102,8 @@ final class Parser
         $doc = new DOMDocument();
         $useInternal = libxml_use_internal_errors(true);
         libxml_clear_errors();
+        // LIBXML_NOENT is needed for internal entities; the null loader keeps external ones from reading files.
+        libxml_set_external_entity_loader(static fn () => null);
         try {
             $loaded = $doc->loadXML($xml, LIBXML_NONET | LIBXML_NOENT);
             if ($loaded === false) {
@@ -115,6 +117,7 @@ final class Parser
         } finally {
             libxml_clear_errors();
             libxml_use_internal_errors($useInternal);
+            libxml_set_external_entity_loader(null);
         }
 
         $root = $doc->documentElement;

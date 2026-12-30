@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Tests\Unit\Svg;
 
+use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Svg\Parser;
 use DragonOfMercy\PhpPdf\Svg\SvgText;
 use PHPUnit\Framework\TestCase;
@@ -37,6 +38,32 @@ final class ParserTextTest extends TestCase
             }
         }
         return null;
+    }
+
+    public function testExternalEntityDoesNotReadLocalFiles(): void
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'svg');
+        file_put_contents($path, 'TOPSECRET');
+        $url = 'file:///' . ltrim(str_replace('\\', '/', $path), '/');
+        $svg = '<!DOCTYPE svg [<!ENTITY x SYSTEM "' . $url . '">]>'
+            . '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text>&x;</text></svg>';
+
+        try {
+            $dump = print_r(Parser::parse($svg), true);
+        } catch (PdfException $e) {
+            $dump = $e->getMessage();
+        } finally {
+            unlink($path);
+        }
+
+        self::assertStringNotContainsString('TOPSECRET', $dump);
+    }
+
+    public function testInternalEntityStillResolves(): void
+    {
+        $svg = '<!DOCTYPE svg [<!ENTITY x "Hello">]>'
+            . '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text>&x;</text></svg>';
+        self::assertSame('Hello', $this->firstText($svg)->spans[0]->text);
     }
 
     public function testSimpleTextProducesOneSpan(): void

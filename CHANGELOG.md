@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - AES-256 encrypted PDFs could be rejected with "invalid password" or open as garbage (about one password hash in eight was wrong). Reading valid AES-256 files from other tools no longer fails for the same reason.
+- SVG files could pull the content of local files into the PDF through external entities. External entities are no longer loaded; entities declared inside the SVG still work.
+- Markdown images accepted URLs and stream wrappers (`http://`, `php://`, `file://`, `phar:`). These now throw a `PdfException`; local paths and `data:` URIs still work.
 
 ## [1.15.0] - 2026-12-29
 

@@ -6,6 +6,8 @@ namespace DragonOfMercy\PhpPdf\Tests\Unit\Markdown;
 
 use DragonOfMercy\PhpPdf\Markdown\{MarkdownParser, MarkdownStyle, BoxRenderer, BreakMode};
 use DragonOfMercy\PhpPdf\{Color, Document, Unit, Font};
+use DragonOfMercy\PhpPdf\Exception\PdfException;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 final class BoxRendererTest extends TestCase
@@ -68,6 +70,28 @@ final class BoxRendererTest extends TestCase
 
         preg_match_all('/\(([xy])\) Tj/', $stream, $m);
         self::assertSame(['x', 'y', 'x'], $m[1]);
+    }
+
+    #[TestWith(['php://filter/resource=tests/Golden/assets/png-opaque-rgb-24x12.png'])]
+    #[TestWith(['http://127.0.0.1/x.png'])]
+    #[TestWith(['file:///tmp/x.png'])]
+    #[TestWith(['PHAR:x.phar/x.png'])]
+    public function testStreamWrapperImageSourceIsRejected(string $src): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage("Markdown image source must be a local path or a data: URI, got \"$src\"");
+        self::render("![x]($src)", MarkdownStyle::default());
+    }
+
+    public function testLocalPathAndDataUriImagesStillRender(): void
+    {
+        $path = __DIR__ . '/../../Golden/assets/png-opaque-rgb-24x12.png';
+        $data = 'data:image/png;base64,' . base64_encode((string) file_get_contents($path));
+
+        foreach ([$path, $data] as $src) {
+            [$height] = self::render("![x]($src)", MarkdownStyle::default());
+            self::assertGreaterThan(0.0, $height);
+        }
     }
 
     /**
