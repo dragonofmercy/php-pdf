@@ -6,6 +6,9 @@
     "keywords": ["pdf", "pdf-generation", "pdf-writer"],
     "require": {
         "php": "^8.4",
+        "ext-ctype": "*",
+        "ext-dom": "*",
+        "ext-libxml": "*",
         "ext-mbstring": "*",
         "ext-openssl": "*",
         "ext-zlib": "*"
