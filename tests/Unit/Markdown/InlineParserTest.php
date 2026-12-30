@@ -162,6 +162,13 @@ final class InlineParserTest extends TestCase
         self::assertSame('b(c', $nodes[0]->url);
     }
 
+    public function testBalancedParenthesesDoNotSwallowTheFollowingText(): void
+    {
+        $nodes = InlineParser::parse('[a](x(y) see [b](z).)');
+        $links = array_values(array_filter($nodes, static fn (object $node): bool => $node instanceof LinkSpan));
+        self::assertSame(['x(y', 'z'], array_map(static fn (LinkSpan $link): string => $link->url, $links));
+    }
+
     public function testEmptyTargetStaysLiteral(): void
     {
         self::assertEquals([new TextRun('[a]() ![b]()', false, false, false)], InlineParser::parse('[a]() ![b]()'));

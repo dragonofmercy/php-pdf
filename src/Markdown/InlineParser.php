@@ -190,9 +190,10 @@ final readonly class InlineParser
             return null;
         }
 
-        // A target with an unbalanced `(` ends at the first `)`.
+        // A target with an unbalanced `(` ends at the first `)`, and so does one that
+        // would take in the following words.
         $parenClose = ($this->parens[$offset + $parenOpen] ?? $offset + $length) - $offset;
-        if($parenClose >= $length) {
+        if($parenClose >= $length || preg_match('/\s/', substr($text, $parenOpen, $parenClose - $parenOpen)) === 1) {
             $parenClose = strpos($text, ')', $parenOpen + 1);
         }
         if($parenClose === false) {

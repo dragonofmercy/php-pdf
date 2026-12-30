@@ -124,6 +124,15 @@ final class MarkdownParserTest extends TestCase
         self::assertEquals([new BulletList([$item('a', 'b'), $item('c')], true)], $blocks);
     }
 
+    public function testIndentedCodeKeepsLongBlankRuns(): void
+    {
+        self::assertEquals([new CodeBlock("a\n\n\n\nb\n", null)], MarkdownParser::parse("    a\n\n\n\n    b\n\n"));
+
+        // Looking ahead again from every blank line would take minutes at this size.
+        $blocks = MarkdownParser::parse("    a\n" . str_repeat("\n", 50_000) . "    b\n");
+        self::assertEquals([new CodeBlock('a' . str_repeat("\n", 50_001) . "b\n", null)], $blocks);
+    }
+
     public function testBlockNestingBeyondTheLimitStaysPlainText(): void
     {
         $blocks = MarkdownParser::parse(str_repeat('> ', 20000) . 'x');

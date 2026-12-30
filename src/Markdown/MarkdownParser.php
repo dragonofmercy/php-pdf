@@ -246,7 +246,7 @@ final class MarkdownParser
         while($i < $count) {
             $line = $lines[$i];
             if(self::isBlank($line)) {
-                // Include a blank line only if a further indented line follows.
+                // Include blank lines only if a further indented line follows.
                 $j = $i + 1;
                 while($j < $count && self::isBlank($lines[$j])) {
                     $j++;
@@ -254,8 +254,8 @@ final class MarkdownParser
                 if($j >= $count || !self::isIndentedCode($lines[$j])) {
                     break;
                 }
-                $body .= "\n";
-                $i++;
+                $body .= str_repeat("\n", $j - $i);
+                $i = $j;
                 continue;
             }
             if(!self::isIndentedCode($line)) {
