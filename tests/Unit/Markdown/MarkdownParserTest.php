@@ -11,6 +11,7 @@ use DragonOfMercy\PhpPdf\Markdown\Node\CodeBlock;
 use DragonOfMercy\PhpPdf\Markdown\Node\Heading;
 use DragonOfMercy\PhpPdf\Markdown\Node\OrderedList;
 use DragonOfMercy\PhpPdf\Markdown\Node\Paragraph;
+use DragonOfMercy\PhpPdf\Markdown\Node\TextRun;
 use DragonOfMercy\PhpPdf\Markdown\Node\ThematicBreak;
 use PHPUnit\Framework\TestCase;
 
@@ -108,5 +109,23 @@ final class MarkdownParserTest extends TestCase
         $nested = $firstItem->blocks[1];
         self::assertInstanceOf(BulletList::class, $nested);
         self::assertCount(1, $nested->items);
+    }
+
+    public function testBlockNestingBeyondTheLimitStaysPlainText(): void
+    {
+        $blocks = MarkdownParser::parse(str_repeat('> ', 20000) . 'x');
+        for($depth = 0; $depth < 32; $depth++) {
+            self::assertCount(1, $blocks);
+            self::assertInstanceOf(BlockQuote::class, $blocks[0]);
+            $blocks = $blocks[0]->blocks;
+        }
+        self::assertEquals([new Paragraph([new TextRun(str_repeat('> ', 19968) . 'x', false, false, false)])], $blocks);
+
+        $blocks = MarkdownParser::parse(str_repeat('- ', 20000) . 'x');
+        for($depth = 0; $depth < 32; $depth++) {
+            self::assertInstanceOf(BulletList::class, $blocks[0]);
+            $blocks = $blocks[0]->items[0]->blocks;
+        }
+        self::assertEquals([new Paragraph([new TextRun(str_repeat('- ', 19968) . 'x', false, false, false)])], $blocks);
     }
 }

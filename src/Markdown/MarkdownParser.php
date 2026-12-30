@@ -13,6 +13,7 @@ use DragonOfMercy\PhpPdf\Markdown\Node\Heading;
 use DragonOfMercy\PhpPdf\Markdown\Node\ListItem;
 use DragonOfMercy\PhpPdf\Markdown\Node\OrderedList;
 use DragonOfMercy\PhpPdf\Markdown\Node\Paragraph;
+use DragonOfMercy\PhpPdf\Markdown\Node\TextRun;
 use DragonOfMercy\PhpPdf\Markdown\Node\ThematicBreak;
 
 /**
@@ -39,6 +40,9 @@ final class MarkdownParser
     /** Indentation nesting unit, in spaces. */
     private const int INDENT_UNIT = 4;
 
+    /** Block and inline nesting levels parsed; anything deeper is kept as plain text. */
+    public const int MAX_DEPTH = 32;
+
     /**
      * @return list<BlockNode>
      */
@@ -47,7 +51,7 @@ final class MarkdownParser
         Utf8::assertValid($markdown);
         $lines = self::splitLines($markdown);
 
-        return self::parseLines($lines);
+        return self::parseLines($lines, 0);
     }
 
     /**
@@ -69,8 +73,14 @@ final class MarkdownParser
      * @param list<string> $lines
      * @return list<BlockNode>
      */
-    private static function parseLines(array $lines): array
+    private static function parseLines(array $lines, int $depth): array
     {
+        if($depth >= self::MAX_DEPTH) {
+            $text = trim(implode(' ', array_map(trim(...), $lines)));
+
+            return $text === '' ? [] : [new Paragraph([new TextRun($text, false, false, false)])];
+        }
+
         /** @var list<BlockNode> $blocks */
         $blocks = [];
         $count = count($lines);
@@ -104,13 +114,13 @@ final class MarkdownParser
             }
 
             if(self::isBlockQuote($line)) {
-                [$node, $i] = self::consumeBlockQuote($lines, $i);
+                [$node, $i] = self::consumeBlockQuote($lines, $i, $depth);
                 $blocks[] = $node;
                 continue;
             }
 
             if(self::matchListMarker($line) !== null) {
-                [$node, $i] = self::consumeList($lines, $i);
+                [$node, $i] = self::consumeList($lines, $i, $depth);
                 $blocks[] = $node;
                 continue;
             }
@@ -273,7 +283,7 @@ final class MarkdownParser
      * @param list<string> $lines
      * @return array{0: BlockQuote, 1: int}
      */
-    private static function consumeBlockQuote(array $lines, int $start): array
+    private static function consumeBlockQuote(array $lines, int $start, int $depth): array
     {
         $count = count($lines);
         $i = $start;
@@ -286,7 +296,7 @@ final class MarkdownParser
             $i++;
         }
 
-        return [new BlockQuote(self::parseLines($inner)), $i];
+        return [new BlockQuote(self::parseLines($inner, $depth + 1)), $i];
     }
 
     // -- Lists ---------------------------------------------------------------
@@ -339,7 +349,7 @@ final class MarkdownParser
      * @param list<string> $lines
      * @return array{0: BulletList|OrderedList, 1: int}
      */
-    private static function consumeList(array $lines, int $start): array
+    private static function consumeList(array $lines, int $start, int $depth): array
     {
         $first = self::matchListMarker($lines[$start]);
         assert($first !== null);
@@ -397,7 +407,7 @@ final class MarkdownParser
                 $i++;
             }
 
-            $items[] = new ListItem(self::parseLines($itemLines));
+            $items[] = new ListItem(self::parseLines($itemLines, $depth + 1));
         }
 
         if($ordered) {

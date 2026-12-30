@@ -7,8 +7,8 @@ namespace DragonOfMercy\PhpPdf\Svg\Filter;
 use DragonOfMercy\PhpPdf\Image;
 use DragonOfMercy\PhpPdf\ImageFormat;
 use DragonOfMercy\PhpPdf\Image\PngColorType;
-use DragonOfMercy\PhpPdf\Image\PngFilters;
 use DragonOfMercy\PhpPdf\Image\PngMetadata;
+use DragonOfMercy\PhpPdf\Reader\Filter\OutputLimit;
 use DragonOfMercy\PhpPdf\Svg\Align;
 use DragonOfMercy\PhpPdf\Svg\BoundingBox;
 use DragonOfMercy\PhpPdf\Svg\FillRule;
@@ -506,9 +506,20 @@ final class SubtreeRasterizer
             return self::decodePng($image->metadata);
         }
         if ($image->format === ImageFormat::JPEG && extension_loaded('gd')) {
+            self::assertFits($image->width, $image->height);
             return self::decodeWithGd($image->bytes);
         }
         return null;
+    }
+
+    private static function assertFits(int $width, int $height): void
+    {
+        // The sample list doubles its 16-byte slots as it grows, next to the decoded bytes.
+        $samples = $width * $height * 4;
+        OutputLimit::assertFits(
+            (1 << (int) ceil(log($samples, 2))) * 24 + 2 * $samples,
+            "Image of {$width}x{$height} pixels inside an SVG filter",
+        );
     }
 
     /**
@@ -519,12 +530,9 @@ final class SubtreeRasterizer
         if ($png->bitDepth !== 8) {
             return null; // Only 8-bit channels supported here (bit-depth 16 already rejected upstream).
         }
-        $inflated = @gzuncompress($png->idatBytes);
-        if ($inflated === false) {
-            return null;
-        }
         $w = $png->width;
         $h = $png->height;
+        self::assertFits($w, $h);
 
         $channels = match ($png->colorType) {
             PngColorType::GRAY       => 1,
@@ -533,7 +541,7 @@ final class SubtreeRasterizer
             PngColorType::GRAY_ALPHA => 2,
             PngColorType::RGB_ALPHA  => 4,
         };
-        $raw = PngFilters::unfilter($inflated, $w, $h, $channels);
+        $raw = PngMetadata::scanlines($png->idatBytes, $w * $channels, $h, $channels);
 
         $palette = $png->palette;
         /** @var list<float> $out */

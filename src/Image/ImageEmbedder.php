@@ -252,9 +252,10 @@ final class ImageEmbedder
             return [$imageObject];
         }
 
-        $smaskDict = $this->xObjectBase($meta->width, $meta->height, $meta->bitDepth, Name::of('DeviceGray'))
+        // The separated alpha is always 8-bit, whatever the depth of the palette indexes.
+        $smaskDict = $this->xObjectBase($meta->width, $meta->height, 8, Name::of('DeviceGray'))
             ->withEntry(Name::of('Filter'), Name::of('FlateDecode'))
-            ->withEntry(Name::of('DecodeParms'), $this->pngDecodeParms($meta->width, 1, $meta->bitDepth));
+            ->withEntry(Name::of('DecodeParms'), $this->pngDecodeParms($meta->width, 1, 8));
 
         return [
             $imageObject,

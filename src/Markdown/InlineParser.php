@@ -20,23 +20,44 @@ use DragonOfMercy\PhpPdf\Markdown\Node\TextRun;
  *
  * @internal
  */
-final class InlineParser
+final readonly class InlineParser
 {
     private const string PUNCTUATION = '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~';
+
+    /** @var array<int, int> offset of each `[` in the whole text => offset of its `]` */
+    private array $brackets;
+
+    /** @var array<int, int> offset of each `(` in the whole text => offset of its `)` */
+    private array $parens;
+
+    private function __construct(string $text)
+    {
+        // Matched once up front: rescanning from every opener is quadratic.
+        $this->brackets = self::matchPairs($text, '[', ']', true);
+        $this->parens = self::matchPairs($text, '(', ')', false);
+    }
 
     /**
      * @return list<InlineNode>
      */
     public static function parse(string $text): array
     {
-        return self::parseInner($text, false, false);
+        return (new self($text))->parseInner($text, 0, false, false, 0);
     }
 
     /**
+     * @param int $offset where $text starts in the whole text
      * @return list<InlineNode>
      */
-    private static function parseInner(string $text, bool $bold, bool $italic): array
+    private function parseInner(string $text, int $offset, bool $bold, bool $italic, int $depth): array
     {
+        if($depth >= MarkdownParser::MAX_DEPTH) {
+            return $text === '' ? [] : [new TextRun($text, $bold, $italic, false)];
+        }
+
+        /** @var array<string, true> $unclosed emphasis delimiters with no closer left in $text */
+        $unclosed = [];
+
         /** @var list<InlineNode> $nodes */
         $nodes = [];
         $buffer = '';
@@ -67,7 +88,7 @@ final class InlineParser
             }
 
             if($char === '!' && $i + 1 < $length && $text[$i + 1] === '[') {
-                $image = self::tryParseImage($text, $i);
+                $image = $this->tryParseImage($text, $offset, $i);
                 if($image !== null) {
                     self::flush($nodes, $buffer, $bold, $italic);
                     $nodes[] = $image['node'];
@@ -80,7 +101,7 @@ final class InlineParser
             }
 
             if($char === '[') {
-                $link = self::tryParseLink($text, $i, $bold, $italic);
+                $link = $this->tryParseLink($text, $offset, $i, $bold, $italic, $depth);
                 if($link !== null) {
                     self::flush($nodes, $buffer, $bold, $italic);
                     $nodes[] = $link['node'];
@@ -93,7 +114,7 @@ final class InlineParser
             }
 
             if($char === '*' || $char === '_') {
-                $emphasis = self::tryParseEmphasis($text, $i, $char, $bold, $italic);
+                $emphasis = $this->tryParseEmphasis($text, $offset, $i, $char, $bold, $italic, $unclosed, $depth);
                 if($emphasis !== null) {
                     self::flush($nodes, $buffer, $bold, $italic);
                     foreach($emphasis['nodes'] as $node) {
@@ -129,9 +150,9 @@ final class InlineParser
     /**
      * @return array{node: ImageSpan, next: int}|null
      */
-    private static function tryParseImage(string $text, int $start): ?array
+    private function tryParseImage(string $text, int $offset, int $start): ?array
     {
-        $span = self::matchBracketParen($text, $start + 1);
+        $span = $this->matchBracketParen($text, $offset, $start + 1);
         if($span === null) {
             return null;
         }
@@ -142,89 +163,100 @@ final class InlineParser
     /**
      * @return array{node: LinkSpan, next: int}|null
      */
-    private static function tryParseLink(string $text, int $start, bool $bold, bool $italic): ?array
+    private function tryParseLink(string $text, int $offset, int $start, bool $bold, bool $italic, int $depth): ?array
     {
-        $span = self::matchBracketParen($text, $start);
+        $span = $this->matchBracketParen($text, $offset, $start);
         if($span === null) {
             return null;
         }
 
-        $children = self::parseInner($span['label'], $bold, $italic);
+        $children = $this->parseInner($span['label'], $offset + $start + 1, $bold, $italic, $depth + 1);
 
         return ['node' => new LinkSpan($children, $span['target']), 'next' => $span['next']];
     }
 
     /**
-     * Matches the `[label](target)` shape starting at the `[` byte.
+     * Matches the `[label](target)` shape starting at the `[` byte. An empty
+     * target does not match, so the text stays literal.
      *
      * @return array{label: string, target: string, next: int}|null
      */
-    private static function matchBracketParen(string $text, int $bracket): ?array
+    private function matchBracketParen(string $text, int $offset, int $bracket): ?array
     {
         $length = strlen($text);
-        $labelEnd = self::findClosingBracket($text, $bracket + 1);
-        if($labelEnd === null) {
-            return null;
-        }
-
-        $parenOpen = $labelEnd + 1;
+        // A match past the end of $text belongs to the enclosing text.
+        $parenOpen = ($this->brackets[$offset + $bracket] ?? $offset + $length) - $offset + 1;
         if($parenOpen >= $length || $text[$parenOpen] !== '(') {
             return null;
         }
 
-        $parenClose = strpos($text, ')', $parenOpen + 1);
+        // A target with an unbalanced `(` ends at the first `)`.
+        $parenClose = ($this->parens[$offset + $parenOpen] ?? $offset + $length) - $offset;
+        if($parenClose >= $length) {
+            $parenClose = strpos($text, ')', $parenOpen + 1);
+        }
         if($parenClose === false) {
             return null;
         }
 
-        $label = substr($text, $bracket + 1, $labelEnd - $bracket - 1);
+        $label = substr($text, $bracket + 1, $parenOpen - $bracket - 2);
         $target = substr($text, $parenOpen + 1, $parenClose - $parenOpen - 1);
+        if(trim($target) === '') {
+            return null;
+        }
 
         return ['label' => $label, 'target' => $target, 'next' => $parenClose + 1];
     }
 
     /**
-     * Finds the matching unescaped `]` for a label opened at $from, balancing
-     * nested `[...]` pairs so a link wrapping an image (`[![alt](img)](url)`)
-     * closes on its own bracket rather than the inner image's.
+     * Maps the offset of every balanced $open byte to its $close, so a link
+     * wrapping an image (`[![alt](img)](url)`) closes on its own bracket rather
+     * than the inner image's. With $escapes, a backslash hides the next byte.
+     *
+     * @return array<int, int>
      */
-    private static function findClosingBracket(string $text, int $from): ?int
+    private static function matchPairs(string $text, string $open, string $close, bool $escapes): array
     {
         $length = strlen($text);
-        $depth = 0;
-        for($i = $from; $i < $length; $i++) {
-            if($text[$i] === '\\' && $i + 1 < $length) {
-                $i++;
+        $stops = $open . $close . ($escapes ? '\\' : '');
+        /** @var array<int, int> $pairs */
+        $pairs = [];
+        /** @var list<int> $stack */
+        $stack = [];
+        for($i = strcspn($text, $stops); $i < $length; $i += strcspn($text, $stops, $i)) {
+            if($text[$i] === '\\') {
+                $i += 2;
                 continue;
             }
-            if($text[$i] === '[') {
-                $depth++;
-                continue;
+            if($text[$i] === $open) {
+                $stack[] = $i;
+            } elseif($stack !== []) {
+                $pairs[array_pop($stack)] = $i;
             }
-            if($text[$i] === ']') {
-                if($depth === 0) {
-                    return $i;
-                }
-                $depth--; // nested close: consume and keep scanning for the outer ]
-            }
+            $i++;
         }
 
-        return null;
+        return $pairs;
     }
 
     /**
      * Attempts to match an emphasis span opened with the delimiter run at $start.
      *
+     * @param array<string, true> $unclosed
      * @return array{nodes: list<InlineNode>, next: int}|null
      */
-    private static function tryParseEmphasis(string $text, int $start, string $marker, bool $bold, bool $italic): ?array
+    private function tryParseEmphasis(string $text, int $offset, int $start, string $marker, bool $bold, bool $italic, array &$unclosed, int $depth): ?array
     {
         $runLength = self::delimiterRunLength($text, $start, $marker);
         $delimiter = str_repeat($marker, $runLength);
+        if(isset($unclosed[$delimiter])) {
+            return null;
+        }
 
         $contentStart = $start + $runLength;
         $closer = self::findCloser($text, $contentStart, $delimiter);
         if($closer === null) {
+            $unclosed[$delimiter] = true;
             return null;
         }
 
@@ -234,7 +266,7 @@ final class InlineParser
         }
 
         [$nextBold, $nextItalic] = self::toggle($runLength, $bold, $italic);
-        $nodes = self::parseInner($inner, $nextBold, $nextItalic);
+        $nodes = $this->parseInner($inner, $offset + $contentStart, $nextBold, $nextItalic, $depth + 1);
 
         return ['nodes' => $nodes, 'next' => $closer + $runLength];
     }

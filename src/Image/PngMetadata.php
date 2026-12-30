@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Image;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
+use DragonOfMercy\PhpPdf\Reader\Filter\OutputLimit;
 
 /**
  * Parsed PNG header + IDAT stream(s). For color types that carry alpha
@@ -29,6 +30,9 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
 final readonly class PngMetadata
 {
     public const string SIGNATURE = "\x89PNG\r\n\x1A\n";
+
+    /** Above an A0 poster at 300 dpi (140 megapixels). */
+    private const int MAX_PIXELS = 200_000_000;
 
     public function __construct(
         public int $width,
@@ -79,6 +83,12 @@ final readonly class PngMetadata
                 }
                 $width = $wUnpacked[1];
                 $height = $hUnpacked[1];
+                if ($width < 1 || $height < 1) {
+                    throw new PdfException("PNG dimensions must be at least 1x1, got {$width}x{$height}");
+                }
+                if ($width * $height > self::MAX_PIXELS) {
+                    throw new PdfException("PNG is too large: {$width}x{$height} pixels, the limit is " . self::MAX_PIXELS . ' pixels');
+                }
                 $bitDepth = ord($payload[8]);
                 $colorTypeValue = ord($payload[9]);
                 $compMethod = ord($payload[10]);
@@ -95,6 +105,9 @@ final readonly class PngMetadata
                 }
                 if ($bitDepth === 16) {
                     throw new PdfException('PNG 16-bit per component is not supported');
+                }
+                if (!in_array($bitDepth, [1, 2, 4, 8], true)) {
+                    throw new PdfException("PNG IHDR has invalid bit depth: {$bitDepth}");
                 }
             } elseif ($type === 'PLTE') {
                 $palette = $payload;
@@ -143,6 +156,7 @@ final readonly class PngMetadata
                 idat: $idat,
                 width: $width,
                 height: $height,
+                bitDepth: $bitDepth,
                 trns: $trns,
             );
         }
@@ -172,7 +186,9 @@ final readonly class PngMetadata
         int $bpp,
         int $colorChannels,
     ): array {
-        $raw = PngFilters::unfilter(self::inflateIdat($idat), $width, $height, $bpp);
+        // Measured peak: three copies of the pixels, plus the recompressed streams.
+        self::assertFits($width, $height, intdiv($width * $height * $bpp * 25, 8) + intdiv(strlen($idat), 2));
+        $raw = self::scanlines($idat, $width * $bpp, $height, $bpp);
 
         $colorOut = '';
         $alphaOut = '';
@@ -210,19 +226,24 @@ final readonly class PngMetadata
         string $idat,
         int $width,
         int $height,
+        int $bitDepth,
         string $trns,
     ): string {
-        $raw = PngFilters::unfilter(self::inflateIdat($idat), $width, $height, bpp: 1);
+        // Measured peak, in bytes per pixel: 3.3.
+        self::assertFits($width, $height, intdiv($width * $height * 7, 2));
+        $rowBytes = intdiv($width * $bitDepth + 7, 8);
+        $raw = self::scanlines($idat, $rowBytes, $height, bpp: 1);
 
+        $mask = (1 << $bitDepth) - 1;
         $trnsLen = strlen($trns);
         $alphaOut = '';
-        $offset = 0;
         for ($y = 0; $y < $height; $y++) {
             $row = '';
             for ($x = 0; $x < $width; $x++) {
-                $index = ord($raw[$offset]);
+                // Indexes are packed from the high bits down; each row starts on a byte.
+                $bit = $x * $bitDepth;
+                $index = (ord($raw[$y * $rowBytes + ($bit >> 3)]) >> (8 - $bitDepth - ($bit & 7))) & $mask;
                 $row .= $index < $trnsLen ? $trns[$index] : "\xFF";
-                $offset++;
             }
             $alphaOut .= "\x00" . $row;
         }
@@ -234,12 +255,22 @@ final readonly class PngMetadata
         return $compressed;
     }
 
-    private static function inflateIdat(string $idat): string
+    /**
+     * Inflates and de-filters $idat into $height rows of $rowBytes raw bytes. The
+     * output is capped to what the header announces, so a tiny file cannot inflate
+     * to gigabytes.
+     */
+    public static function scanlines(string $idat, int $rowBytes, int $height, int $bpp): string
     {
-        $decompressed = @gzuncompress($idat);
+        $decompressed = @gzuncompress($idat, $height * (1 + $rowBytes));
         if ($decompressed === false) {
-            throw new PdfException('PNG IDAT zlib decompression failed');
+            throw new PdfException('PNG IDAT zlib decompression failed (corrupt data, or more data than the image size)');
         }
-        return $decompressed;
+        return PngFilters::unfilter($decompressed, intdiv($rowBytes, $bpp), $height, $bpp);
+    }
+
+    private static function assertFits(int $width, int $height, int $peakBytes): void
+    {
+        OutputLimit::assertFits($peakBytes, "PNG image of {$width}x{$height} pixels");
     }
 }

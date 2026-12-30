@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Tests\Unit\Image;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
+use DragonOfMercy\PhpPdf\Image;
+use DragonOfMercy\PhpPdf\Image\ImageEmbedder;
 use DragonOfMercy\PhpPdf\Image\PngColorType;
 use DragonOfMercy\PhpPdf\Image\PngMetadata;
 use DragonOfMercy\PhpPdf\Tests\Support\TestImageFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class PngMetadataTest extends TestCase
@@ -156,5 +159,96 @@ final class PngMetadataTest extends TestCase
         $meta = PngMetadata::parse(TestImageFactory::pngPalette());
         self::assertNull($meta->alphaBytes);
         self::assertNull($meta->colorBytes);
+    }
+
+    public function testRejectsZeroDimension(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('got 4x0');
+        PngMetadata::parse(self::png(4, 0, 8, 2, ''));
+    }
+
+    public function testRejectsTooManyPixels(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('100000x100000');
+        PngMetadata::parse(self::png(100000, 100000, 8, 2, ''));
+    }
+
+    public function testRejectsInvalidBitDepth(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('invalid bit depth: 3');
+        PngMetadata::parse(self::png(1, 1, 3, 3, "\x00\x00"));
+    }
+
+    public function testRejectsIdatLargerThanTheAnnouncedSize(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('more data than the image size');
+        PngMetadata::parse(self::png(1, 1, 8, 6, str_repeat("\x00", 1_000_000)));
+    }
+
+    public function testRejectsTransparentImageThatDoesNotFitInMemoryLimit(): void
+    {
+        $png = self::png(10000, 10000, 8, 6, '');
+        $memoryLimit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + 64 * 1024 * 1024));
+        try {
+            $this->expectException(PdfException::class);
+            $this->expectExceptionMessage('PNG image of 10000x10000 pixels needs more memory');
+            PngMetadata::parse($png);
+        } finally {
+            ini_set('memory_limit', $memoryLimit);
+        }
+    }
+
+    #[DataProvider('packedPalettes')]
+    public function testPackedPaletteWithTrnsGeneratesEightBitAlpha(int $colors, int $bitDepth): void
+    {
+        if (!function_exists('imagecreate')) {
+            self::markTestSkipped('ext-gd is required to generate the PNG.');
+        }
+        $im = imagecreate(5, 2); // odd width: the last byte of each row is padded
+        self::assertNotFalse($im);
+        for ($c = 0; $c < $colors; $c++) {
+            imagecolorallocatealpha($im, $c & 0xFF, 0, 0, $c === 1 ? 127 : 0);
+        }
+        imagesetpixel($im, 1, 0, 1);
+        imagesetpixel($im, 4, 0, 1);
+        imagesetpixel($im, 2, 1, 1);
+        imagesetpixel($im, 3, 1, $colors - 1);
+        ob_start();
+        imagepng($im);
+        $image = Image::fromBytes((string) ob_get_clean());
+
+        $meta = $image->metadata;
+        self::assertInstanceOf(PngMetadata::class, $meta);
+        self::assertSame($bitDepth, $meta->bitDepth);
+        self::assertNotNull($meta->alphaBytes);
+        $last = $colors === 2 ? '00' : 'ff';
+        self::assertSame('00' . 'ff00ffff00' . '00' . 'ffff00' . $last . 'ff', bin2hex((string) gzuncompress($meta->alphaBytes)));
+
+        [$imageObject, $mask] = (new ImageEmbedder())->embed($image, firstObjectNumber: 1);
+        self::assertStringContainsString("/BitsPerComponent {$bitDepth}", $imageObject->toBytes());
+        self::assertSame(2, substr_count($mask->toBytes(), '/BitsPerComponent 8'));
+    }
+
+    /** @return iterable<string, array{int, int}> */
+    public static function packedPalettes(): iterable
+    {
+        yield '1-bit' => [2, 1];
+        yield '2-bit' => [4, 2];
+        yield '4-bit' => [16, 4];
+    }
+
+    private static function png(int $width, int $height, int $bitDepth, int $colorType, string $scanlines): string
+    {
+        $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+
+        return PngMetadata::SIGNATURE
+            . $chunk('IHDR', pack('NN', $width, $height) . chr($bitDepth & 0xFF) . chr($colorType & 0xFF) . "\x00\x00\x00")
+            . $chunk('IDAT', (string) gzcompress($scanlines))
+            . $chunk('IEND', '');
     }
 }

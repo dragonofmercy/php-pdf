@@ -70,4 +70,11 @@ final class JpegMetadataTest extends TestCase
         $this->expectExceptionMessage('JPEG has unsupported component count: 2');
         JpegMetadata::parse($bytes);
     }
+
+    public function testRejectsZeroDimension(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('got 0x5');
+        JpegMetadata::parse(TestImageFactory::stubJpegRgb(width: 0, height: 5));
+    }
 }
