@@ -92,6 +92,13 @@ composer install
 composer check   # PHPStan (level max) + PHPUnit
 ```
 
+Some tests check the generated PDFs with external tools and are skipped when the tool is not on your `PATH`. To run them, install:
+
+- [qpdf](https://qpdf.readthedocs.io/en/stable/installation.html), which checks the structure of the PDFs;
+- [veraPDF](https://docs.verapdf.org/install/) (requires Java), which checks PDF/A and PDF/UA compliance. These tests are slow, so they only run with `composer check:full`.
+
+A few more optional tools are listed on the [Contributing](https://github.com/dragonofmercy/php-pdf/wiki/Contributing#external-tools) wiki page.
+
 Open an issue before writing code: see [CONTRIBUTING](.github/CONTRIBUTING.md) for how contributions work, and the [Contributing](https://github.com/dragonofmercy/php-pdf/wiki/Contributing) wiki page for coding conventions, golden fixture workflow, and how to add new features.
 
 ## AI disclaimer

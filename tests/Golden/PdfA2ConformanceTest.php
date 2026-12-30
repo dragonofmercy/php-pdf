@@ -5,15 +5,15 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Tests\Golden;
 
 use DragonOfMercy\PhpPdf\Document;
+use DragonOfMercy\PhpPdf\Tests\Support\VeraPdf;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\Process\Process;
 
 /**
  * End-to-end PDF/A acceptance: render the A-2b / A-2u golden documents and have
  * veraPDF (the ISO reference validator) confirm conformance. Auto-skips when the
- * veraPDF CLI jar or its bundled JRE are not present.
+ * veraPDF CLI is not available.
  *
  * Tagged `conformance` so it is excluded from the default `composer test` /
  * `composer check` (each veraPDF case spawns a JVM, which is slow and only runs
@@ -24,8 +24,6 @@ use Symfony\Component\Process\Process;
 #[Group('conformance')]
 final class PdfA2ConformanceTest extends TestCase
 {
-    private const string JAVA = 'C:/Temp/PhpPdf/pdfa/jdk-21.0.11+10-jre/bin/java.exe';
-    private const string JAR = 'C:/Temp/PhpPdf/pdfa/verapdf-cli.jar';
     private const string FONTS_DIR = __DIR__ . '/assets/fonts';
 
     /**
@@ -53,28 +51,10 @@ final class PdfA2ConformanceTest extends TestCase
     #[DataProvider('cases')]
     public function testVeraPdfReportsCompliant(string $flavour, callable $build): void
     {
-        if (!is_file(self::JAVA) || !is_file(self::JAR)) {
-            self::markTestSkipped('veraPDF oracle unavailable');
-        }
         if (!is_file(self::FONTS_DIR . '/FreeSans.ttf')) {
             self::markTestSkipped('FreeSans fixtures absent');
         }
 
-        $tmp = (string) tempnam(sys_get_temp_dir(), 'pdfa');
-        $pdf = $tmp . '.pdf';
-        try {
-            file_put_contents($pdf, $build()->output());
-            $p = new Process([self::JAVA, '-jar', self::JAR, '--flavour', $flavour, $pdf]);
-            $p->run();
-            $report = $p->getOutput();
-            self::assertStringContainsString(
-                'isCompliant="true"',
-                $report,
-                "veraPDF reported non-compliance for flavour {$flavour}:\n" . $report . $p->getErrorOutput(),
-            );
-        } finally {
-            @unlink($pdf);
-            @unlink($tmp);
-        }
+        VeraPdf::assertCompliant($flavour, $build()->output());
     }
 }

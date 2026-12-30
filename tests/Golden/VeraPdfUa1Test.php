@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Tests\Golden;
 
+use DragonOfMercy\PhpPdf\Tests\Support\VeraPdf;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
@@ -19,111 +20,28 @@ use PHPUnit\Framework\TestCase;
 #[Group('conformance')]
 final class VeraPdfUa1Test extends TestCase
 {
-    private const string JAVA = 'C:/Temp/PhpPdf/pdfa/jdk-21.0.11+10-jre/bin/java.exe';
-    private const string JAR = 'C:/Temp/PhpPdf/pdfa/verapdf-cli.jar';
-
     public function testUaDocumentIsPdfUa1Compliant(): void
     {
-        if (!is_file(self::JAVA) || !is_file(self::JAR)) {
-            self::markTestSkipped('veraPDF oracle not installed (C:/Temp/PhpPdf/pdfa).');
-        }
-
-        $pdf = TaggingGoldenTest::buildUaDocument()->output();
-        $tmp = tempnam(sys_get_temp_dir(), 'ua') . '.pdf';
-        file_put_contents($tmp, $pdf);
-
-        $cmd = sprintf('"%s" -jar "%s" --flavour ua1 "%s" 2>&1', self::JAVA, self::JAR, $tmp);
-        $xml = (string) shell_exec($cmd);
-        @unlink($tmp);
-
-        self::assertMatchesRegularExpression(
-            '/isCompliant="true"/',
-            $xml,
-            'veraPDF ua1 report was not compliant: ' . $xml,
-        );
+        VeraPdf::assertCompliant('ua1', TaggingGoldenTest::buildUaDocument()->output());
     }
 
     public function testUaLinksDocumentIsPdfUa1Compliant(): void
     {
-        if (!is_file(self::JAVA) || !is_file(self::JAR)) {
-            self::markTestSkipped('veraPDF oracle not installed (C:/Temp/PhpPdf/pdfa).');
-        }
-
-        $pdf = TaggingGoldenTest::buildUaLinksDocument()->output();
-        $tmp = tempnam(sys_get_temp_dir(), 'ua') . '.pdf';
-        file_put_contents($tmp, $pdf);
-
-        $cmd = sprintf('"%s" -jar "%s" --flavour ua1 "%s" 2>&1', self::JAVA, self::JAR, $tmp);
-        $xml = (string) shell_exec($cmd);
-        @unlink($tmp);
-
-        self::assertMatchesRegularExpression(
-            '/isCompliant="true"/',
-            $xml,
-            'veraPDF ua1 report was not compliant: ' . $xml,
-        );
+        VeraPdf::assertCompliant('ua1', TaggingGoldenTest::buildUaLinksDocument()->output());
     }
 
     public function testUaMarkdownLinksDocumentIsPdfUa1Compliant(): void
     {
-        if (!is_file(self::JAVA) || !is_file(self::JAR)) {
-            self::markTestSkipped('veraPDF oracle not installed (C:/Temp/PhpPdf/pdfa).');
-        }
-
-        $pdf = TaggingGoldenTest::buildUaMarkdownLinks()->output();
-        $tmp = tempnam(sys_get_temp_dir(), 'ua') . '.pdf';
-        file_put_contents($tmp, $pdf);
-
-        $cmd = sprintf('"%s" -jar "%s" --flavour ua1 "%s" 2>&1', self::JAVA, self::JAR, $tmp);
-        $xml = (string) shell_exec($cmd);
-        @unlink($tmp);
-
-        self::assertMatchesRegularExpression(
-            '/isCompliant="true"/',
-            $xml,
-            'veraPDF ua1 report was not compliant: ' . $xml,
-        );
+        VeraPdf::assertCompliant('ua1', TaggingGoldenTest::buildUaMarkdownLinks()->output());
     }
 
     public function testUaImageLinksDocumentIsPdfUa1Compliant(): void
     {
-        if (!is_file(self::JAVA) || !is_file(self::JAR)) {
-            self::markTestSkipped('veraPDF oracle not installed (C:/Temp/PhpPdf/pdfa).');
-        }
-
-        $pdf = TaggingGoldenTest::buildUaImageLinks()->output();
-        $tmp = tempnam(sys_get_temp_dir(), 'ua') . '.pdf';
-        file_put_contents($tmp, $pdf);
-
-        $cmd = sprintf('"%s" -jar "%s" --flavour ua1 "%s" 2>&1', self::JAVA, self::JAR, $tmp);
-        $xml = (string) shell_exec($cmd);
-        @unlink($tmp);
-
-        self::assertMatchesRegularExpression(
-            '/isCompliant="true"/',
-            $xml,
-            'veraPDF ua1 report was not compliant: ' . $xml,
-        );
+        VeraPdf::assertCompliant('ua1', TaggingGoldenTest::buildUaImageLinks()->output());
     }
 
     public function testPdfA2aUaDocumentIsPdfUa1Compliant(): void
     {
-        if (!is_file(self::JAVA) || !is_file(self::JAR)) {
-            self::markTestSkipped('veraPDF oracle not installed (C:/Temp/PhpPdf/pdfa).');
-        }
-
-        $pdf = PdfA2aUaTest::buildDocument()->output();
-        $tmp = tempnam(sys_get_temp_dir(), 'ua') . '.pdf';
-        file_put_contents($tmp, $pdf);
-
-        $cmd = sprintf('"%s" -jar "%s" --flavour ua1 "%s" 2>&1', self::JAVA, self::JAR, $tmp);
-        $xml = (string) shell_exec($cmd);
-        @unlink($tmp);
-
-        self::assertMatchesRegularExpression(
-            '/isCompliant="true"/',
-            $xml,
-            'veraPDF ua1 report was not compliant: ' . $xml,
-        );
+        VeraPdf::assertCompliant('ua1', PdfA2aUaTest::buildDocument()->output());
     }
 }
