@@ -10,7 +10,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\IndirectObject;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
-use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
+use DragonOfMercy\PhpPdf\Writer\Object\TextString;
 
 /**
  * Serialises an outline tree (root `OutlineNode` + descendants) into the
@@ -127,7 +127,7 @@ final readonly class OutlineEmitter
             assert($title !== null && $destination !== null && $parent !== null);
 
             $dict = $dict
-                ->withEntry(Name::of('Title'), PdfString::of($title))
+                ->withEntry(Name::of('Title'), TextString::literalOrUtf16($title))
                 ->withEntry(Name::of('Parent'), PdfReference::to($idMap[spl_object_id($parent)], 0));
 
             if ($siblingIndex > 0) {

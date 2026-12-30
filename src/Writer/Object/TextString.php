@@ -19,15 +19,31 @@ final readonly class TextString implements PdfObject
         return new self($utf8);
     }
 
+    /**
+     * Text shown by the viewer: a plain literal when it is ASCII, UTF-16BE otherwise.
+     * Input that is not UTF-8 is taken as already encoded and its bytes are kept.
+     */
+    public static function literalOrUtf16(string $text): PdfString|self
+    {
+        return mb_check_encoding($text, 'ASCII') || !mb_check_encoding($text, 'UTF-8')
+            ? PdfString::of($text)
+            : new self($text);
+    }
+
     /** @internal */
     public function value(): string
     {
         return $this->utf8;
     }
 
+    /** The string content as a reader sees it, BOM included. */
+    public function encodedValue(): string
+    {
+        return "\xFE\xFF" . mb_convert_encoding($this->utf8, 'UTF-16BE', 'UTF-8');
+    }
+
     public function toBytes(): string
     {
-        $utf16 = mb_convert_encoding($this->utf8, 'UTF-16BE', 'UTF-8');
-        return '<' . strtoupper(bin2hex("\xFE\xFF" . $utf16)) . '>';
+        return '<' . strtoupper(bin2hex($this->encodedValue())) . '>';
     }
 }

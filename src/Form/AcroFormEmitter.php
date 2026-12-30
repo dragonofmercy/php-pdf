@@ -21,6 +21,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfBoolean;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
+use DragonOfMercy\PhpPdf\Writer\Object\TextString;
 
 /**
  * Builds the `/AcroForm` dictionary and one IndirectObject per widget for
@@ -384,7 +385,7 @@ final readonly class AcroFormEmitter
 
         $dict = Dictionary::empty()
             ->withEntry(Name::of('FT'), Name::of('Tx'))
-            ->withEntry(Name::of('T'), PdfString::of($f->name))
+            ->withEntry(Name::of('T'), TextString::literalOrUtf16($f->name))
             ->withEntry(Name::of('Kids'), PdfArray::of(...$kidRefs));
 
         if ($flags !== 0) {
@@ -395,14 +396,14 @@ final readonly class AcroFormEmitter
             $dict = $dict->withEntry(Name::of('Q'), PdfNumber::ofInt($q));
         }
         if ($f->value !== '') {
-            $dict = $dict->withEntry(Name::of('V'), PdfString::of($f->value));
+            $dict = $dict->withEntry(Name::of('V'), TextString::literalOrUtf16($f->value));
         }
         $dvText = $f->defaultValue ?? ($f->value !== '' ? $f->value : null);
         if ($dvText !== null && $dvText !== '') {
-            $dict = $dict->withEntry(Name::of('DV'), PdfString::of($dvText));
+            $dict = $dict->withEntry(Name::of('DV'), TextString::literalOrUtf16($dvText));
         }
         if ($f->tooltip !== null) {
-            $dict = $dict->withEntry(Name::of('TU'), PdfString::of($f->tooltip));
+            $dict = $dict->withEntry(Name::of('TU'), TextString::literalOrUtf16($f->tooltip));
         }
         if ($f->maxLength !== null) {
             $dict = $dict->withEntry(Name::of('MaxLen'), PdfNumber::ofInt($f->maxLength));
@@ -435,7 +436,7 @@ final readonly class AcroFormEmitter
 
         $dict = Dictionary::empty()
             ->withEntry(Name::of('FT'), Name::of('Btn'))
-            ->withEntry(Name::of('T'), PdfString::of($f->name))
+            ->withEntry(Name::of('T'), TextString::literalOrUtf16($f->name))
             ->withEntry(Name::of('Kids'), PdfArray::of(...$kidRefs));
 
         if ($flags !== 0) {
@@ -450,7 +451,7 @@ final readonly class AcroFormEmitter
             $dict = $dict->withEntry(Name::of('DV'), Name::of('On'));
         }
         if ($f->tooltip !== null) {
-            $dict = $dict->withEntry(Name::of('TU'), PdfString::of($f->tooltip));
+            $dict = $dict->withEntry(Name::of('TU'), TextString::literalOrUtf16($f->tooltip));
         }
         $aa = $this->buildAdditionalActions($f->actions(), false, $f->name, 'Checkbox');
         if ($aa !== null) {
@@ -493,13 +494,13 @@ final readonly class AcroFormEmitter
 
         $dict = Dictionary::empty()
             ->withEntry(Name::of('FT'), Name::of('Ch'))
-            ->withEntry(Name::of('T'), PdfString::of($f->name))
+            ->withEntry(Name::of('T'), TextString::literalOrUtf16($f->name))
             ->withEntry(Name::of('Ff'), PdfNumber::ofInt($flags))
             ->withEntry(Name::of('Kids'), PdfArray::of(...$kidRefs))
             ->withEntry(Name::of('Opt'), self::buildOptArray($normalized));
 
         if ($f->value !== null) {
-            $dict = $dict->withEntry(Name::of('V'), PdfString::of($f->value));
+            $dict = $dict->withEntry(Name::of('V'), TextString::literalOrUtf16($f->value));
         }
         $dvCombo = $f->defaultValue ?? $f->value;
         if ($dvCombo !== null) {
@@ -510,10 +511,10 @@ final readonly class AcroFormEmitter
                     $f->name,
                 ));
             }
-            $dict = $dict->withEntry(Name::of('DV'), PdfString::of($dvCombo));
+            $dict = $dict->withEntry(Name::of('DV'), TextString::literalOrUtf16($dvCombo));
         }
         if ($f->tooltip !== null) {
-            $dict = $dict->withEntry(Name::of('TU'), PdfString::of($f->tooltip));
+            $dict = $dict->withEntry(Name::of('TU'), TextString::literalOrUtf16($f->tooltip));
         }
         $aa = $this->buildAdditionalActions($f->actions(), true, $f->name, 'Combobox');
         if ($aa !== null) {
@@ -549,7 +550,7 @@ final readonly class AcroFormEmitter
 
         $dict = Dictionary::empty()
             ->withEntry(Name::of('FT'), Name::of('Ch'))
-            ->withEntry(Name::of('T'), PdfString::of($f->name))
+            ->withEntry(Name::of('T'), TextString::literalOrUtf16($f->name))
             ->withEntry(Name::of('Kids'), PdfArray::of(...$kidRefs))
             ->withEntry(Name::of('Opt'), self::buildOptArray($normalized));
 
@@ -564,7 +565,7 @@ final readonly class AcroFormEmitter
             $dict = $dict->withEntry(Name::of('DV'), $this->listboxValueObject($defaultValues, $f->multiSelect));
         }
         if ($f->tooltip !== null) {
-            $dict = $dict->withEntry(Name::of('TU'), PdfString::of($f->tooltip));
+            $dict = $dict->withEntry(Name::of('TU'), TextString::literalOrUtf16($f->tooltip));
         }
         $aa = $this->buildAdditionalActions($f->actions(), true, $f->name, 'Listbox');
         if ($aa !== null) {
@@ -618,7 +619,7 @@ final readonly class AcroFormEmitter
 
         $parentDict = Dictionary::empty()
             ->withEntry(Name::of('FT'), Name::of('Btn'))
-            ->withEntry(Name::of('T'), PdfString::of($group))
+            ->withEntry(Name::of('T'), TextString::literalOrUtf16($group))
             ->withEntry(Name::of('Ff'), PdfNumber::ofInt($flags))
             ->withEntry(Name::of('Kids'), PdfArray::of(...$kidRefs));
         if ($selectedValue !== null) {
@@ -744,7 +745,7 @@ final readonly class AcroFormEmitter
         }
 
         $dict = $this->baseWidgetDict($f, 'Tx', $widgetRef, $pageHeightPt, $flags)
-            ->withEntry(Name::of('T'), PdfString::of($f->name));
+            ->withEntry(Name::of('T'), TextString::literalOrUtf16($f->name));
 
         if ($f->appearance !== null && $f->appearance->align !== TextAlign::LEFT) {
             $q = $f->appearance->align === TextAlign::CENTER ? 1 : 2;
@@ -752,14 +753,14 @@ final readonly class AcroFormEmitter
         }
 
         if ($f->value !== '') {
-            $dict = $dict->withEntry(Name::of('V'), PdfString::of($f->value));
+            $dict = $dict->withEntry(Name::of('V'), TextString::literalOrUtf16($f->value));
         }
         $dvText = $f->defaultValue ?? ($f->value !== '' ? $f->value : null);
         if ($dvText !== null && $dvText !== '') {
-            $dict = $dict->withEntry(Name::of('DV'), PdfString::of($dvText));
+            $dict = $dict->withEntry(Name::of('DV'), TextString::literalOrUtf16($dvText));
         }
         if ($f->tooltip !== null) {
-            $dict = $dict->withEntry(Name::of('TU'), PdfString::of($f->tooltip));
+            $dict = $dict->withEntry(Name::of('TU'), TextString::literalOrUtf16($f->tooltip));
         }
         if ($f->maxLength !== null) {
             $dict = $dict->withEntry(Name::of('MaxLen'), PdfNumber::ofInt($f->maxLength));
@@ -781,19 +782,19 @@ final readonly class AcroFormEmitter
         }
 
         $dict = $this->baseWidgetDict($f, 'Btn', $widgetRef, $pageHeightPt, $flags)
-            ->withEntry(Name::of('T'), PdfString::of($f->name));
+            ->withEntry(Name::of('T'), TextString::literalOrUtf16($f->name));
 
         // The button always needs an /MK carrying the caption (/CA); border and
         // background come from the appearance when present. withEntry replaces by
         // key, so this overwrites any /MK that baseWidgetDict may have added.
         $mk = ($this->buildMK($f->appearance()) ?? Dictionary::empty())
-            ->withEntry(Name::of('CA'), PdfString::of($f->caption));
+            ->withEntry(Name::of('CA'), TextString::literalOrUtf16($f->caption));
         $dict = $dict->withEntry(Name::of('MK'), $mk);
 
         $dict = $dict->withEntry(Name::of('A'), $this->buildButtonAction($f->action));
 
         if ($f->tooltip !== null) {
-            $dict = $dict->withEntry(Name::of('TU'), PdfString::of($f->tooltip));
+            $dict = $dict->withEntry(Name::of('TU'), TextString::literalOrUtf16($f->tooltip));
         }
 
         $aa = $this->buildAdditionalActions($f->actions(), false, $f->name, 'PushButton');
@@ -816,7 +817,7 @@ final readonly class AcroFormEmitter
         }
 
         $dict = $this->baseWidgetDict($f, 'Sig', $widgetRef, $pageHeightPt, $flags)
-            ->withEntry(Name::of('T'), PdfString::of($f->name));
+            ->withEntry(Name::of('T'), TextString::literalOrUtf16($f->name));
 
         if (!$f->visible) {
             // Idiomatic invisible-signature rectangle; overrides the Y-flipped
@@ -830,7 +831,7 @@ final readonly class AcroFormEmitter
         }
 
         if ($f->tooltip !== null) {
-            $dict = $dict->withEntry(Name::of('TU'), PdfString::of($f->tooltip));
+            $dict = $dict->withEntry(Name::of('TU'), TextString::literalOrUtf16($f->tooltip));
         }
 
         if ($sigRef !== null) {
@@ -903,7 +904,7 @@ final readonly class AcroFormEmitter
 
         $state = $f->checked ? 'On' : 'Off';
         $dict = $this->baseWidgetDict($f, 'Btn', $widgetRef, $pageHeightPt, $flags)
-            ->withEntry(Name::of('T'), PdfString::of($f->name))
+            ->withEntry(Name::of('T'), TextString::literalOrUtf16($f->name))
             ->withEntry(Name::of('AS'), Name::of($state))
             ->withEntry(Name::of('AP'), $apDict);
 
@@ -916,7 +917,7 @@ final readonly class AcroFormEmitter
             $dict = $dict->withEntry(Name::of('DV'), Name::of('On'));
         }
         if ($f->tooltip !== null) {
-            $dict = $dict->withEntry(Name::of('TU'), PdfString::of($f->tooltip));
+            $dict = $dict->withEntry(Name::of('TU'), TextString::literalOrUtf16($f->tooltip));
         }
 
         $aa = $this->buildAdditionalActions($f->actions(), false, $f->name, 'Checkbox');
@@ -952,11 +953,11 @@ final readonly class AcroFormEmitter
         }
 
         $dict = $this->baseWidgetDict($f, 'Ch', $widgetRef, $pageHeightPt, $flags)
-            ->withEntry(Name::of('T'), PdfString::of($f->name))
+            ->withEntry(Name::of('T'), TextString::literalOrUtf16($f->name))
             ->withEntry(Name::of('Opt'), self::buildOptArray($normalized));
 
         if ($f->value !== null) {
-            $dict = $dict->withEntry(Name::of('V'), PdfString::of($f->value));
+            $dict = $dict->withEntry(Name::of('V'), TextString::literalOrUtf16($f->value));
         }
         $dvCombo = $f->defaultValue ?? $f->value;
         if ($dvCombo !== null) {
@@ -967,10 +968,10 @@ final readonly class AcroFormEmitter
                     $f->name,
                 ));
             }
-            $dict = $dict->withEntry(Name::of('DV'), PdfString::of($dvCombo));
+            $dict = $dict->withEntry(Name::of('DV'), TextString::literalOrUtf16($dvCombo));
         }
         if ($f->tooltip !== null) {
-            $dict = $dict->withEntry(Name::of('TU'), PdfString::of($f->tooltip));
+            $dict = $dict->withEntry(Name::of('TU'), TextString::literalOrUtf16($f->tooltip));
         }
 
         $aa = $this->buildAdditionalActions($f->actions(), true, $f->name, 'Combobox');
@@ -1000,7 +1001,7 @@ final readonly class AcroFormEmitter
         $values = $this->normalizeListboxValue($f, $normalized);
 
         $dict = $this->baseWidgetDict($f, 'Ch', $widgetRef, $pageHeightPt, $flags)
-            ->withEntry(Name::of('T'), PdfString::of($f->name))
+            ->withEntry(Name::of('T'), TextString::literalOrUtf16($f->name))
             ->withEntry(Name::of('Opt'), self::buildOptArray($normalized));
 
         if ($values !== []) {
@@ -1011,7 +1012,7 @@ final readonly class AcroFormEmitter
             $dict = $dict->withEntry(Name::of('DV'), $this->listboxValueObject($defaultValues, $f->multiSelect));
         }
         if ($f->tooltip !== null) {
-            $dict = $dict->withEntry(Name::of('TU'), PdfString::of($f->tooltip));
+            $dict = $dict->withEntry(Name::of('TU'), TextString::literalOrUtf16($f->tooltip));
         }
 
         $aa = $this->buildAdditionalActions($f->actions(), true, $f->name, 'Listbox');
@@ -1077,19 +1078,19 @@ final readonly class AcroFormEmitter
     }
 
     /**
-     * Renders a listbox /V or /DV entry: a single PdfString for one value on a
+     * Renders a listbox /V or /DV entry: a single string for one value on a
      * single-select field, otherwise a PdfArray of strings.
      *
      * @param list<string> $vals
      */
-    private function listboxValueObject(array $vals, bool $multiSelect): PdfString|PdfArray
+    private function listboxValueObject(array $vals, bool $multiSelect): PdfString|TextString|PdfArray
     {
         if (count($vals) === 1 && !$multiSelect) {
-            return PdfString::of($vals[0]);
+            return TextString::literalOrUtf16($vals[0]);
         }
         $items = [];
         foreach ($vals as $v) {
-            $items[] = PdfString::of($v);
+            $items[] = TextString::literalOrUtf16($v);
         }
         return PdfArray::of(...$items);
     }
@@ -1146,9 +1147,9 @@ final readonly class AcroFormEmitter
         $items = [];
         foreach ($normalized as $opt) {
             if ($anyDistinct) {
-                $items[] = PdfArray::of(PdfString::of($opt['export']), PdfString::of($opt['label']));
+                $items[] = PdfArray::of(TextString::literalOrUtf16($opt['export']), TextString::literalOrUtf16($opt['label']));
             } else {
-                $items[] = PdfString::of($opt['label']);
+                $items[] = TextString::literalOrUtf16($opt['label']);
             }
         }
         return PdfArray::of(...$items);
@@ -1390,7 +1391,7 @@ final readonly class AcroFormEmitter
             $dict = $dict->withEntry(Name::of($trigger), Dictionary::empty()
                 ->withEntry(Name::of('Type'), Name::of('Action'))
                 ->withEntry(Name::of('S'), Name::of('JavaScript'))
-                ->withEntry(Name::of('JS'), PdfString::of($js)));
+                ->withEntry(Name::of('JS'), TextString::literalOrUtf16($js)));
         }
         return $dict;
     }

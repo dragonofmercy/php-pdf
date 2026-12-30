@@ -11,6 +11,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
+use DragonOfMercy\PhpPdf\Writer\Object\TextString;
 use DragonOfMercy\PhpPdf\Writer\PdfDate;
 
 /**
@@ -52,12 +53,12 @@ final class EmbeddedFileEmitter
                 ->withEntry(Name::of('UF'), PdfReference::to($streamNumber, 0));
             $filespecDict = Dictionary::empty()
                 ->withEntry(Name::of('Type'), Name::of('Filespec'))
-                ->withEntry(Name::of('F'), PdfString::of($a->name))
-                ->withEntry(Name::of('UF'), PdfString::of($a->name))
+                ->withEntry(Name::of('F'), TextString::literalOrUtf16($a->name))
+                ->withEntry(Name::of('UF'), TextString::literalOrUtf16($a->name))
                 ->withEntry(Name::of('AFRelationship'), Name::of($a->relationship->pdfName()))
                 ->withEntry(Name::of('EF'), $ef);
             if ($a->description !== null) {
-                $filespecDict = $filespecDict->withEntry(Name::of('Desc'), PdfString::of($a->description));
+                $filespecDict = $filespecDict->withEntry(Name::of('Desc'), TextString::literalOrUtf16($a->description));
             }
             $filespec = IndirectObject::of($filespecNumber, 0, $filespecDict);
 

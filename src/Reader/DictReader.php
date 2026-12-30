@@ -103,7 +103,7 @@ final readonly class DictReader
         if (str_starts_with($bytes, "\xFE\xFF")) {
             return mb_convert_encoding(substr($bytes, 2), 'UTF-8', 'UTF-16BE');
         }
-        // Form\AcroFormEmitter writes names and values as raw UTF-8: keep those readable.
+        // php-pdf up to 1.15 wrote form names and values as raw UTF-8: keep those readable.
         if (mb_check_encoding($bytes, 'UTF-8')) {
             return $bytes;
         }

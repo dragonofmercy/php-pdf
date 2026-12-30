@@ -28,4 +28,17 @@ final class TextStringTest extends TestCase
     {
         self::assertSame('<FEFF4E2D>', TextString::of('中')->toBytes());
     }
+
+    public function testLiteralOrUtf16KeepsAsciiAsALiteral(): void
+    {
+        self::assertSame('(a \\(b\\))', TextString::literalOrUtf16('a (b)')->toBytes());
+        self::assertSame('()', TextString::literalOrUtf16('')->toBytes());
+        self::assertSame('<FEFF00E9>', TextString::literalOrUtf16("\u{E9}")->toBytes());
+    }
+
+    public function testLiteralOrUtf16KeepsAlreadyEncodedBytes(): void
+    {
+        self::assertSame("(\xE9)", TextString::literalOrUtf16("\xE9")->toBytes());
+        self::assertSame("(\xFE\xFF\x00\xE9)", TextString::literalOrUtf16("\xFE\xFF\x00\xE9")->toBytes());
+    }
 }

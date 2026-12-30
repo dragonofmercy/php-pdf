@@ -63,6 +63,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfBoolean;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
 use DragonOfMercy\PhpPdf\Writer\Object\TextString;
@@ -1541,7 +1542,7 @@ final class Document
         $emit = (new EmbeddedFileEmitter())->emit($this->attachments, $firstObjectNumber);
         $embeddedFiles = [];
         foreach ($this->attachments as $i => $a) {
-            $embeddedFiles[] = ['name' => $a->name, 'ref' => $emit['filespecRefs'][$i]];
+            $embeddedFiles[] = ['name' => $a->name, 'value' => $emit['filespecRefs'][$i]];
         }
         $catalogDict = $this->withNames($catalogDict, $embeddedFiles)
             ->withEntry(Name::of('AF'), PdfArray::of(...$emit['filespecRefs']));
@@ -1559,45 +1560,56 @@ final class Document
      * encrypted path the inline /JS strings are encrypted with the catalog
      * object's key like any other string.
      *
-     * @param list<array{name: string, ref: PdfReference}> $embeddedFiles
+     * @param list<array{name: string, value: PdfReference}> $embeddedFiles
      */
     private function withNames(Dictionary $catalogDict, array $embeddedFiles): Dictionary
     {
         $namesDict = Dictionary::empty();
 
         if ($this->documentScripts !== []) {
-            $scripts = $this->documentScripts;
-            ksort($scripts, SORT_STRING);
-            $jsItems = [];
-            foreach ($scripts as $name => $js) {
-                $jsItems[] = PdfString::of($name);
-                $jsItems[] = Dictionary::empty()
-                    ->withEntry(Name::of('Type'), Name::of('Action'))
-                    ->withEntry(Name::of('S'), Name::of('JavaScript'))
-                    ->withEntry(Name::of('JS'), PdfString::of($js));
+            $scripts = [];
+            foreach ($this->documentScripts as $name => $js) {
+                $scripts[] = [
+                    'name' => (string) $name, // PHP turns a numeric name into an int key
+                    'value' => Dictionary::empty()
+                        ->withEntry(Name::of('Type'), Name::of('Action'))
+                        ->withEntry(Name::of('S'), Name::of('JavaScript'))
+                        ->withEntry(Name::of('JS'), TextString::literalOrUtf16($js)),
+                ];
             }
-            $namesDict = $namesDict->withEntry(
-                Name::of('JavaScript'),
-                Dictionary::empty()->withEntry(Name::of('Names'), PdfArray::of(...$jsItems)),
-            );
+            $namesDict = $namesDict->withEntry(Name::of('JavaScript'), self::nameTree($scripts));
         }
 
         if ($embeddedFiles !== []) {
-            $efItems = [];
-            foreach ($embeddedFiles as $ef) {
-                $efItems[] = PdfString::of($ef['name']);
-                $efItems[] = $ef['ref'];
-            }
-            $namesDict = $namesDict->withEntry(
-                Name::of('EmbeddedFiles'),
-                Dictionary::empty()->withEntry(Name::of('Names'), PdfArray::of(...$efItems)),
-            );
+            $namesDict = $namesDict->withEntry(Name::of('EmbeddedFiles'), self::nameTree($embeddedFiles));
         }
 
         if ($this->documentScripts === [] && $embeddedFiles === []) {
             return $catalogDict;
         }
         return $catalogDict->withEntry(Name::of('Names'), $namesDict);
+    }
+
+    /**
+     * Builds a single-node name tree. Keys are sorted by their stored bytes, which
+     * is how viewers search them: UTF-16 keys come after the ASCII ones.
+     *
+     * @param list<array{name: string, value: PdfObject}> $entries
+     */
+    private static function nameTree(array $entries): Dictionary
+    {
+        $keyBytes = static function (string $name): string {
+            $key = TextString::literalOrUtf16($name);
+            return $key instanceof TextString ? $key->encodedValue() : $key->value();
+        };
+        usort($entries, static fn (array $a, array $b): int => strcmp($keyBytes($a['name']), $keyBytes($b['name'])));
+
+        $items = [];
+        foreach ($entries as $entry) {
+            $items[] = TextString::literalOrUtf16($entry['name']);
+            $items[] = $entry['value'];
+        }
+        return Dictionary::empty()->withEntry(Name::of('Names'), PdfArray::of(...$items));
     }
 
     /** @var array<string, string> filename => cached ICC bytes */
