@@ -105,4 +105,17 @@ final class HighLevelEncoderTest extends TestCase
 
         self::assertSame($expected, $packed);
     }
+
+    public function testOddRunEndingInPunctuationReturnsToAlpha(): void
+    {
+        // "REF 4!!": R E F sp = 17 4 5 26, ml 28, '4' = 4, pl 25, '!' '!' = 10 10, pad 29
+        //   -> 17*30+4, 5*30+26, 28*30+4, 25*30+10, 10*30+29 = 514 176 844 760 329.
+        // The pad value 29 is "latch to Alpha" in Punctuation, so after the byte shift
+        // (913, 29) the text resumes in Alpha, without another latch.
+        // "NEXT ITEM": 13 4 23 19 26 8 19 4 12, pad 29 -> 394 709 788 574 389.
+        self::assertSame(
+            [514, 176, 844, 760, 329, 913, 29, 394, 709, 788, 574, 389],
+            HighLevelEncoder::encode("REF 4!!\x1DNEXT ITEM"),
+        );
+    }
 }

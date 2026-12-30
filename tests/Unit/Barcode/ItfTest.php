@@ -127,4 +127,18 @@ final class ItfTest extends TestCase
         self::assertStringContainsString(' re', $bytes);
         self::assertStringContainsString('(12345670)', $bytes);
     }
+
+    public function testTrailingNewlineThrows(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('ITF expects digits only');
+        Itf::of("1234\n");
+    }
+
+    public function testGtin14TrailingNewlineThrows(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('ITF expects digits only');
+        Itf::ofGtin14("1234567890123\n");
+    }
 }

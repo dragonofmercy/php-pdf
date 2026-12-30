@@ -454,7 +454,8 @@ final class HighLevelEncoder
      *
      * If the residual is 0: emit unlatch (254).
      * If residual is 2: pad with value 0 to form a triplet, then unlatch.
-     * If residual is 1: unlatch then re-emit the last input byte as ASCII (b + 1).
+     * If residual is 1: unlatch then re-emit the last input byte as ASCII
+     * (b + 1, or upper shift 235 then b - 127 above 0x7F).
      *
      * @param callable(int): list<int> $mapByte
      * @return list<int>
@@ -489,6 +490,10 @@ final class HighLevelEncoder
             // residual === 1: unlatch, then re-emit the last input byte as ASCII.
             $out[] = 254;
             $lastByte = ord($input[$len - 1]);
+            if ($lastByte > 0x7F) {
+                $out[] = self::CW_ASCII_EXTENDED_ASCII;
+                $lastByte -= 128;
+            }
             $out[] = $lastByte + 1;
         }
         return $out;

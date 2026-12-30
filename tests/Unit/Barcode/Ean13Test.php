@@ -149,4 +149,11 @@ final class Ean13Test extends TestCase
         $this->expectExceptionMessage('Ean13 requires explicit h (height)');
         $page->barcode(Ean13::of('9780131103627'), x: 10.0, y: 10.0, w: 113.0);
     }
+
+    public function testTrailingNewlineThrows(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('EAN-13 expects digits only');
+        Ean13::of("400638133393\n");
+    }
 }

@@ -186,4 +186,12 @@ final class HighLevelEncoderTest extends TestCase
         self::assertMatchesRegularExpression('/^[01]+$/', $bits);
         self::assertGreaterThan(0, strlen($bits));
     }
+
+    public function testNulUsesBinaryShift(): void
+    {
+        // NUL is in none of the five character tables (codeword 0 of Mixed is the
+        // Punct shift), so it needs a binary shift: 'A' = 2 (00010), B/S = 31 (11111),
+        // length 1 (00001), then the raw byte.
+        self::assertSame('00010' . '11111' . '00001' . '00000000', HighLevelEncoder::encode("A\x00"));
+    }
 }

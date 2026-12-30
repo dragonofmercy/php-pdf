@@ -222,4 +222,19 @@ final class HighLevelEncoderTest extends TestCase
         self::assertSame(231, $out[2], 'leading run latches to Base256');
         self::assertSame(95, $out[3], 'length codeword randomized at absolute position 4');
     }
+
+    public function testResidualOneHighByteUsesUpperShift(): void
+    {
+        // "ABCDEF" + U+00C9 (bytes C3 89). ECI 26 prefix: 241, 27. C40 latch: 230.
+        // C40 values: A-F = 14..19; C3 = upper shift (1, 30) + 'C' (16);
+        // 89 = upper shift (1, 30) + shift 1 (0) + control 9. V = 1600a + 40b + c + 1:
+        //   14,15,16 -> 23017 = 89,233      17,18,19 -> 27940 = 109,36
+        //   1,30,16  -> 2817  = 11,1        1,30,0   -> 2801  = 10,241
+        // The lone value left (9) falls back to ASCII: unlatch 254, then byte 0x89 as
+        // upper shift 235 followed by 0x89 - 128 + 1 = 10.
+        self::assertSame(
+            [241, 27, 230, 89, 233, 109, 36, 11, 1, 10, 241, 254, 235, 10],
+            HighLevelEncoder::encode("ABCDEF\u{C9}"),
+        );
+    }
 }

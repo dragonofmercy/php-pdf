@@ -33,7 +33,7 @@ final readonly class Ean8 implements OrientableBarcode, SizedBarcode
 
     public static function of(string $digits): self
     {
-        if (preg_match('/^\d+$/', $digits) !== 1) {
+        if (preg_match('/^\d+\z/', $digits) !== 1) {
             throw new PdfException('EAN-8 expects digits only');
         }
         $len = strlen($digits);

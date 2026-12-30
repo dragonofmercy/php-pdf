@@ -286,6 +286,10 @@ final class HighLevelEncoder
         }
         if (($tmpLen % 2) !== 0) {
             $out[] = ($h * 30) + 29; // ps
+            // In Punctuation the pad value 29 is "latch to Alpha", not "shift".
+            if ($submode === self::SUBMODE_PUNCTUATION) {
+                $submode = self::SUBMODE_ALPHA;
+            }
         }
 
         return [$submode, $out];

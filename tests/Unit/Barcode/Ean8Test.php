@@ -59,4 +59,11 @@ final class Ean8Test extends TestCase
         self::assertStringContainsString('(7351)', $bytes);
         self::assertStringContainsString('(3537)', $bytes);
     }
+
+    public function testTrailingNewlineThrows(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('EAN-8 expects digits only');
+        Ean8::of("7351353\n");
+    }
 }

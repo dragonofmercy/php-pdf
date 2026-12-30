@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Markdown;
 
+use DragonOfMercy\PhpPdf\Font\Custom\Utf8;
 use DragonOfMercy\PhpPdf\Markdown\Node\BlockNode;
 use DragonOfMercy\PhpPdf\Markdown\Node\BlockQuote;
 use DragonOfMercy\PhpPdf\Markdown\Node\BulletList;
@@ -43,6 +44,7 @@ final class MarkdownParser
      */
     public static function parse(string $markdown): array
     {
+        Utf8::assertValid($markdown);
         $lines = self::splitLines($markdown);
 
         return self::parseLines($lines);

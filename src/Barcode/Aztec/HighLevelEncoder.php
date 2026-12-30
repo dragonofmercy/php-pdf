@@ -610,14 +610,17 @@ final class HighLevelEncoder
         $map[self::MODE_DIGIT][0x2C] = 12 + 1; // ','
         $map[self::MODE_DIGIT][0x2E] = 13 + 1; // '.'
 
-        // MIXED: \0, space, ctrl chars, then @ \ ^ _ ` | ~ DEL
+        // MIXED: space, ctrl chars, then @ \ ^ _ ` | ~ DEL. Codeword 0 is the PUNCT
+        // shift, not a character: NUL has no codeword and goes through binary shift.
         $mixedTable = [
-            0x00, 0x20, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A,
+            null, 0x20, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A,
             0x0B, 0x0C, 0x0D, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x40, 0x5C, 0x5E,
             0x5F, 0x60, 0x7C, 0x7E, 0x7F,
         ];
         foreach ($mixedTable as $i => $byte) {
-            $map[self::MODE_MIXED][$byte] = $i + 1;
+            if ($byte !== null) {
+                $map[self::MODE_MIXED][$byte] = $i + 1;
+            }
         }
 
         // PUNCT: codewords 0..30; entry 0 is the FLG(n) escape (no char map).

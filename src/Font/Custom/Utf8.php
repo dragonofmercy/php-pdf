@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Font\Custom;
 
+use DragonOfMercy\PhpPdf\Exception\PdfException;
+
 /**
  * UTF-8 codepoint iteration helper. Single source of truth for the byte-by-byte
  * decode used by Identity-H encoding, CID width measurement, and force-break
@@ -16,6 +18,19 @@ namespace DragonOfMercy\PhpPdf\Font\Custom;
  */
 final class Utf8
 {
+    /**
+     * @throws PdfException when $text is not valid UTF-8
+     */
+    public static function assertValid(string $text): void
+    {
+        if (!mb_check_encoding($text, 'UTF-8')) {
+            throw new PdfException(sprintf(
+                'Text is not valid UTF-8, got "%s" (convert it first, for example with mb_convert_encoding())',
+                mb_substr(mb_scrub($text, 'UTF-8'), 0, 40, 'UTF-8'),
+            ));
+        }
+    }
+
     /**
      * Yields [codepoint, byteLength] pairs over the input string.
      *

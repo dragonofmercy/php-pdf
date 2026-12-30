@@ -13,6 +13,7 @@ use DragonOfMercy\PhpPdf\Document;
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Fit;
 use DragonOfMercy\PhpPdf\Font\Custom\FontResolver;
+use DragonOfMercy\PhpPdf\Font\Custom\Utf8;
 use DragonOfMercy\PhpPdf\Font\FontEngine;
 use DragonOfMercy\PhpPdf\Font\FontRegistry;
 use DragonOfMercy\PhpPdf\Font\MetricsRegistry;
@@ -667,15 +668,7 @@ final class Page
             throw new PdfException('Cell height cannot be negative, got ' . $h);
         }
 
-        // CRLF/CR line endings would otherwise leave a stray \r after the
-        // explode-on-\n in the renderer, which WinAnsiEncoder maps to '?'.
-        $text = self::normalizeNewlines($text);
-
-        // Arabic cursive shaping in logical order, BEFORE direction resolution
-        // and measurement so wrapping/justification see the shaped widths. No-op
-        // (byte-identical) for any text without Arabic. Bidi reorder at emit is
-        // unchanged: presentation forms keep bidi class AL.
-        $text = ArabicShaper::shape($text);
+        $text = self::prepareText($text);
 
         // Resolve the concrete base direction (per-call argument, else document
         // default, with AUTO collapsed from the text) and the effective
@@ -1188,7 +1181,7 @@ final class Page
         // Shape Arabic before measuring (matches drawTableCell): presentation
         // forms have their own widths, so the wrap that sizes the row must see
         // the same shaped text the draw will. No-op for non-Arabic text.
-        $wrap = $renderer->wrapText(ArabicShaper::shape(self::normalizeNewlines($text)), $innerWidthPt, $engine, $sizePt);
+        $wrap = $renderer->wrapText(self::prepareText($text), $innerWidthPt, $engine, $sizePt);
 
         return max(1, count($wrap->lines)) * $leading;
     }
@@ -1213,8 +1206,7 @@ final class Page
         string $markedContentTag = 'P',
         ?Direction $direction = null,
     ): void {
-        $text = self::normalizeNewlines($text);
-        $text = ArabicShaper::shape($text);
+        $text = self::prepareText($text);
 
         $baseDirection = $this->resolveDirection($text, $direction);
 
@@ -2106,6 +2098,21 @@ final class Page
     private static function normalizeNewlines(string $text): string
     {
         return str_replace(["\r\n", "\r"], "\n", $text);
+    }
+
+    /**
+     * Entry point of all plain cell and table text: rejects invalid UTF-8,
+     * folds newlines (a stray \r would be drawn as '?'), then applies Arabic
+     * cursive shaping in logical order, BEFORE direction resolution and
+     * measurement so wrapping/justification see the shaped widths. Shaping is a
+     * no-op (byte-identical) without Arabic. Bidi reorder at emit is unchanged:
+     * presentation forms keep bidi class AL.
+     */
+    private static function prepareText(string $text): string
+    {
+        Utf8::assertValid($text);
+
+        return ArabicShaper::shape(self::normalizeNewlines($text));
     }
 
     private function normalizePadding(float|CellPadding $padding): CellPadding

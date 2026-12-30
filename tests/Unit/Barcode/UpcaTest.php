@@ -93,4 +93,11 @@ final class UpcaTest extends TestCase
         self::assertStringContainsString('(29145)', $bytes);
         self::assertStringContainsString('(2)', $bytes);
     }
+
+    public function testTrailingNewlineThrows(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('UPC-A expects digits only');
+        Upca::of("03600029145\n");
+    }
 }

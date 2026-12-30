@@ -30,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bookmarks combined with attachments, PDF/A, `enablePdfUA()` or `enableTagging()` produced a damaged PDF that failed PDF/A and PDF/UA validation. The file is now valid.
 - `sign()` no longer throws "Multiple /Contents placeholders found" on a PDF/UA document that contains links, or when a text in the document looks like a signature.
 - Some damaged or malicious PDFs (bad object positions or numbers, extremely nested objects, bad compression settings, streams that expand enormously) could hang the reader, exhaust the memory or raise PHP errors. They now throw a `PdfParseException`, including when a compressed stream is too large for the PHP `memory_limit`. Dictionaries with thousands of keys are also read much faster.
+- `DataMatrix::of()`: some texts containing accented characters (`ABCDEF\u{C9}`, for example) ended with a wrong character when scanned.
+- `AztecCode::of()`: NUL bytes were lost or corrupted the text after them.
+- `Pdf417::of()`: text following a control character was wrong when it came right after two or more punctuation marks (`REF 4!!\x1DNEXT ITEM`, for example).
+- `cell()` and `table()` failed with a PHP `TypeError` on text that is not valid UTF-8, such as Latin-1. They now throw a `PdfException`, and so does `markdown()`, which used to print `?` instead of the unreadable characters.
+- `Ean13`, `Ean8`, `Upca` and `Itf` accepted a line break after the digits. They now reject it as a non-digit.
 
 ## [1.15.0] - 2026-12-29
 
