@@ -87,30 +87,42 @@ final readonly class DictReader
     }
 
     /**
-     * Decodes a PDF text-string object (TextString, PdfString, or HexString
-     * with optional UTF-16BE BOM \xFE\xFF) to a PHP UTF-8 string.
+     * Decodes a PDF text-string object (TextString, PdfString, or HexString) to
+     * a PHP UTF-8 string: UTF-16BE after a \xFE\xFF BOM, else single-byte text.
      * Returns null for a null input, an invalid hex payload, or any other type.
      */
     public static function decodeText(?PdfObject $value): ?string
     {
-        if ($value === null) {
-            return null;
-        }
         if ($value instanceof TextString) {
             return $value->value();
         }
+        $bytes = self::stringBytes($value);
+        if ($bytes === null) {
+            return null;
+        }
+        if (str_starts_with($bytes, "\xFE\xFF")) {
+            return mb_convert_encoding(substr($bytes, 2), 'UTF-8', 'UTF-16BE');
+        }
+        // Form\AcroFormEmitter writes names and values as raw UTF-8: keep those readable.
+        if (mb_check_encoding($bytes, 'UTF-8')) {
+            return $bytes;
+        }
+        // shortcut: ISO-8859-1 stands in for PDFDocEncoding, add a table if 0x18-0x1F / 0x80-0xA0 (quotes, dashes, euro) matter.
+        return mb_convert_encoding($bytes, 'UTF-8', 'ISO-8859-1');
+    }
+
+    /**
+     * Raw bytes of a literal or hex string, for strings that are not text (/DA).
+     * Returns null for a null input, an invalid hex payload, or any other type.
+     */
+    public static function stringBytes(?PdfObject $value): ?string
+    {
         if ($value instanceof PdfString) {
             return $value->value();
         }
         if ($value instanceof HexString) {
             $binary = hex2bin($value->hex());
-            if ($binary === false) {
-                return null;
-            }
-            if (str_starts_with($binary, "\xFE\xFF")) {
-                return mb_convert_encoding(substr($binary, 2), 'UTF-8', 'UTF-16BE');
-            }
-            return $binary;
+            return $binary === false ? null : $binary;
         }
         return null;
     }

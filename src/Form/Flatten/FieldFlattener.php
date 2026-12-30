@@ -7,6 +7,7 @@ namespace DragonOfMercy\PhpPdf\Form\Flatten;
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Form\Fill\FieldValueApplier;
 use DragonOfMercy\PhpPdf\Form\Fill\FormFieldType;
+use DragonOfMercy\PhpPdf\Form\Fill\ResolvedField;
 use DragonOfMercy\PhpPdf\Reader\DictReader;
 use DragonOfMercy\PhpPdf\Reader\PdfReader;
 use DragonOfMercy\PhpPdf\Reader\ReadStream;
@@ -74,7 +75,7 @@ final class FieldFlattener
                 }
                 $rect = $this->widgetRect($widgetDict, $widgetNum, $field->name);
                 ['ref' => $ref, 'cm' => $cm, 'newObject' => $newObject]
-                    = $this->appearanceFor($target, $widgetDict, $rect, $allocate);
+                    = $this->appearanceFor($target, $widgetNum, $widgetDict, $rect, $allocate);
                 if ($newObject !== null) {
                     $extraObjects[] = $newObject;
                 }
@@ -123,7 +124,7 @@ final class FieldFlattener
      * @param callable(): int $allocate
      * @return array{ref: PdfReference, cm: list<float>, newObject: ?IndirectObject}
      */
-    private function appearanceFor(FlattenTarget $target, Dictionary $widgetDict, array $rect, callable $allocate): array
+    private function appearanceFor(FlattenTarget $target, int $widgetNum, Dictionary $widgetDict, array $rect, callable $allocate): array
     {
         $field = $target->field;
         $type = $field->type;
@@ -134,7 +135,7 @@ final class FieldFlattener
         $existing = $this->existingAppearanceRef($widgetDict, $target);
 
         if ($isTextOrChoice && ($target->regenerate || $existing === null)) {
-            $generated = $this->generateAppearance($target, $allocate);
+            $generated = $this->generateAppearance($target, $widgetNum, $allocate);
             $rectW = abs($rect[2] - $rect[0]);
             $rectH = abs($rect[3] - $rect[1]);
             return [
@@ -211,24 +212,36 @@ final class FieldFlattener
     }
 
     /**
-     * Generates the appearance XObject for a text/choice field via the fill
+     * Generates the appearance XObject for one widget of a text/choice field via the fill
      * pipeline and returns the appearance IndirectObject (a CompressedStream).
      * The field re-emit object produced by the applier is discarded - the field
      * is being stripped.
      *
      * @param callable(): int $allocate
      */
-    private function generateAppearance(FlattenTarget $target, callable $allocate): IndirectObject
+    private function generateAppearance(FlattenTarget $target, int $widgetNum, callable $allocate): IndirectObject
     {
         $value = $target->value ?? '';
-        $applied = $this->applier->apply($target->field, $value, $allocate);
+        $field = $target->field;
+        // Narrowed to this widget: the applier draws every widget it is given.
+        $single = new ResolvedField(
+            objectNumber: $field->objectNumber,
+            dict: $field->dict,
+            widgetObjectNumbers: [$widgetNum],
+            name: $field->name,
+            type: $field->type,
+            flags: $field->flags,
+            defaultAppearance: $field->defaultAppearance,
+            options: $field->options,
+        );
+        $applied = $this->applier->apply($single, $value, $allocate);
         foreach ($applied->objects as $obj) {
             if ($obj->payload() instanceof CompressedStream) {
                 return $obj;
             }
         }
         throw new PdfException(
-            "Internal error: no appearance stream generated for field '{$target->field->name}'",
+            "Internal error: no appearance stream generated for field '{$field->name}'",
         );
     }
 

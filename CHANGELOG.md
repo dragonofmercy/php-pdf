@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PdfEditor::flattenFields()` no longer prints hidden fields on the page; they are only removed.
 - `PdfEditor::flattenFields()` no longer throws on unchecked checkboxes and radio buttons that have no "off" appearance.
 - `PdfEditor::flattenFields()` now removes fields nested in a group (`form.name`); they were still listed as fillable.
+- `PdfEditor::setField()` on a form whose fields and on-page boxes are separate objects (pdf-lib, for example) saved a checkbox as unchecked and left the old text on screen. The value is now saved, and every box showing the field is updated.
+- `PdfEditor::flattenFields()` now draws the text at the right size in each box when a field appears several times.
+- Accented and Unicode field names, values and options are now read correctly from PDFs that store them as plain strings.
 
 ## [1.15.0] - 2026-12-29
 

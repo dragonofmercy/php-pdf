@@ -16,6 +16,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\IndirectObject;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use DragonOfMercy\PhpPdf\Writer\Object\TextString;
 
@@ -81,32 +82,29 @@ final class FieldValueApplier
             );
         }
 
-        // The checkbox field and its single widget are the same object.
         if ($rf->widgetObjectNumbers === []) {
             throw new PdfException("Field '{$rf->name}' has no widget annotation");
         }
-        $widgetNum = $rf->widgetObjectNumbers[0];
-        $widgetResolved = $this->reader->resolve($this->reader->object($widgetNum));
-        if (!$widgetResolved instanceof Dictionary) {
-            throw new PdfException(
-                "Field '{$rf->name}': checkbox widget object {$widgetNum} does not resolve to a Dictionary",
-            );
-        }
 
-        $onState = $this->onStateName($widgetResolved);
+        $onStates = [];
+        foreach ($rf->widgetObjectNumbers as $widgetNum) {
+            $widget = $this->reader->resolve($this->reader->object($widgetNum));
+            $onStates[$widgetNum] = $widget instanceof Dictionary ? $this->onStateName($widget) : null;
+        }
+        $onState = array_find($onStates, static fn (?string $state): bool => $state !== null);
         if ($onState === null) {
             throw new PdfException(
-                "Field '{$rf->name}': checkbox widget object {$widgetNum} has no non-Off key in /AP /N; cannot determine on-state",
+                "Field '{$rf->name}': no checkbox widget has a non-Off key in /AP /N; cannot determine on-state",
             );
         }
 
         $target = $value ? $onState : 'Off';
 
-        $updated = $widgetResolved
-            ->withEntry(Name::of('V'), Name::of($target))
-            ->withEntry(Name::of('AS'), Name::of($target));
-
-        return new AppliedField([IndirectObject::of($widgetNum, 0, $updated)]);
+        return new AppliedField($this->reemit(
+            $rf,
+            ['V' => Name::of($target)],
+            array_map(static fn (?string $state): array => ['AS' => Name::of($state === $target ? $target : 'Off')], $onStates),
+        ));
     }
 
     /**
@@ -271,46 +269,15 @@ final class FieldValueApplier
         $optMap = $this->parseOptMap($rf);
         $displayText = $optMap['exportToDisplay'][$value] ?? $value;
 
-        // 4. Determine the widget object number (combobox = field == widget, single object)
-        $widgetNum = $rf->widgetObjectNumbers[0] ?? $rf->objectNumber;
-
-        // 5. Resolve widget dict and read /Rect to get w,h
-        ['w' => $w, 'h' => $h] = $this->widgetRect($rf, $widgetNum);
-
-        // 6. Effective DA
-        $daString = $rf->defaultAppearance ?? $this->acroFormDefaultDA() ?? '0 g /Helv 10 Tf';
-        $da = DefaultAppearance::parse($daString);
-
-        // 7. Resolve DR font
-        [$font, $drFontRef, $usedAlias] = $this->resolveDrFont($rf, $da->fontAlias);
-
-        // 8. Quadding
         $q = DictReader::int($rf->dict, 'Q', $this->reader->resolve(...)) ?? 0;
 
-        // 9. Build single-line appearance using TextAppearanceBuilder
-        $result = $this->textBuilder->build($displayText, $w, $h, $da, $font, $usedAlias, $q, false);
-        $content = $result['content'];
-        $bbox = $result['bbox'];
-
-        // 10. Assemble Form XObject
-        [$apNum, $apObj] = $this->buildAppearanceXObject($content, $bbox, $usedAlias, $drFontRef, $allocate);
-
-        // 11. Re-emit the field/widget object from its ORIGINAL dict
-        $fieldObjNum = $rf->objectNumber;
-        $fieldResolved = $this->reader->resolve($this->reader->object($fieldObjNum));
-        if (!$fieldResolved instanceof Dictionary) {
-            throw new PdfException(
-                "Field '{$rf->name}': field object {$fieldObjNum} does not resolve to a Dictionary",
-            );
-        }
-        $apAnnotDict = Dictionary::empty()
-            ->withEntry(Name::of('N'), PdfReference::to($apNum, 0));
-
-        $combined = $fieldResolved
-            ->withEntry(Name::of('V'), TextString::of($value))
-            ->withEntry(Name::of('AP'), $apAnnotDict);
-
-        return new AppliedField([IndirectObject::of($fieldObjNum, 0, $combined), $apObj]);
+        return $this->applyWithAppearances(
+            $rf,
+            ['V' => TextString::of($value)],
+            $allocate,
+            fn (float $w, float $h, DefaultAppearance $da, AppearanceFont $font, string $alias): array
+                => $this->textBuilder->build($displayText, $w, $h, $da, $font, $alias, $q, false),
+        );
     }
 
     /**
@@ -374,48 +341,19 @@ final class FieldValueApplier
         sort($indices);
         $iObject = PdfArray::of(...array_map(PdfNumber::ofInt(...), $indices));
 
-        // 5. Determine widget and read /Rect
-        $widgetNum = $rf->widgetObjectNumbers[0] ?? $rf->objectNumber;
-        ['w' => $w, 'h' => $h] = $this->widgetRect($rf, $widgetNum);
-
-        // 6. Effective DA
-        $daString = $rf->defaultAppearance ?? $this->acroFormDefaultDA() ?? '0 g /Helv 10 Tf';
-        $da = DefaultAppearance::parse($daString);
-
-        // 7. Resolve DR font
-        [$font, $drFontRef, $usedAlias] = $this->resolveDrFont($rf, $da->fontAlias);
-
-        // 8. Build display options list (preserving /Opt order)
+        // 5. Build display options list (preserving /Opt order)
         $displayOptions = [];
         foreach ($rf->options as $exportVal) {
             $displayOptions[] = $exportToDisplay[$exportVal] ?? $exportVal;
         }
 
-        // 9. Build listbox appearance
-        $result = $this->listboxBuilder->build($displayOptions, $indices, $w, $h, $da, $usedAlias, $font);
-        $content = $result['content'];
-        $bbox = $result['bbox'];
-
-        // 10. Assemble Form XObject
-        [$apNum, $apObj] = $this->buildAppearanceXObject($content, $bbox, $usedAlias, $drFontRef, $allocate);
-
-        // 11. Re-emit field/widget object from ORIGINAL dict
-        $fieldObjNum = $rf->objectNumber;
-        $fieldResolved = $this->reader->resolve($this->reader->object($fieldObjNum));
-        if (!$fieldResolved instanceof Dictionary) {
-            throw new PdfException(
-                "Field '{$rf->name}': field object {$fieldObjNum} does not resolve to a Dictionary",
-            );
-        }
-        $apAnnotDict = Dictionary::empty()
-            ->withEntry(Name::of('N'), PdfReference::to($apNum, 0));
-
-        $combined = $fieldResolved
-            ->withEntry(Name::of('V'), $vObject)
-            ->withEntry(Name::of('I'), $iObject)
-            ->withEntry(Name::of('AP'), $apAnnotDict);
-
-        return new AppliedField([IndirectObject::of($fieldObjNum, 0, $combined), $apObj]);
+        return $this->applyWithAppearances(
+            $rf,
+            ['V' => $vObject, 'I' => $iObject],
+            $allocate,
+            fn (float $w, float $h, DefaultAppearance $da, AppearanceFont $font, string $alias): array
+                => $this->listboxBuilder->build($displayOptions, $indices, $w, $h, $da, $alias, $font),
+        );
     }
 
     /**
@@ -424,74 +362,78 @@ final class FieldValueApplier
      */
     private function applyText(ResolvedField $rf, string|bool|array $value, callable $allocate): AppliedField
     {
-        // 1. Validate value type
         if (!is_string($value)) {
             throw new PdfException(
                 "Field '{$rf->name}' is a text field; value must be a string",
             );
         }
 
-        // 2. Determine the widget object number (text field = single widget)
-        $widgetNum = $rf->widgetObjectNumbers[0] ?? $rf->objectNumber;
-
-        // 3. Resolve widget dict and read /Rect
-        ['dict' => $widgetDict, 'w' => $w, 'h' => $h] = $this->widgetRect($rf, $widgetNum);
-
-        // 4. Effective DA
-        $daString = $rf->defaultAppearance ?? $this->acroFormDefaultDA() ?? '0 g /Helv 10 Tf';
-        $da = DefaultAppearance::parse($daString);
-
-        // 5. Resolve the DR font for the DA alias
-        [$font, $drFontRef, $usedAlias] = $this->resolveDrFont($rf, $da->fontAlias);
-
-        // 6. Read /Q quadding from widget dict (merged dict inherits from field)
         $q = DictReader::int($rf->dict, 'Q', $this->reader->resolve(...)) ?? 0;
 
-        // 7. Build the appearance content stream
-        $result = $this->textBuilder->build($value, $w, $h, $da, $font, $usedAlias, $q, $rf->isMultiline());
-        $content = $result['content'];
-        $bbox = $result['bbox'];
+        return $this->applyWithAppearances(
+            $rf,
+            ['V' => TextString::of($value)],
+            $allocate,
+            fn (float $w, float $h, DefaultAppearance $da, AppearanceFont $font, string $alias): array
+                => $this->textBuilder->build($value, $w, $h, $da, $font, $alias, $q, $rf->isMultiline()),
+        );
+    }
 
-        // 8. Assemble the appearance stream object (Form XObject)
-        [$apNum, $apObj] = $this->buildAppearanceXObject($content, $bbox, $usedAlias, $drFontRef, $allocate);
+    /**
+     * Re-emits the field with $fieldEntries and gives each of its widgets a new
+     * appearance, drawn by $render for the size of that widget.
+     *
+     * @param array<string, PdfObject> $fieldEntries
+     * @param callable(): int $allocate
+     * @param \Closure(float, float, DefaultAppearance, AppearanceFont, string): array{content: string, bbox: array{0: float, 1: float, 2: float, 3: float}} $render
+     */
+    private function applyWithAppearances(ResolvedField $rf, array $fieldEntries, callable $allocate, \Closure $render): AppliedField
+    {
+        $da = DefaultAppearance::parse($rf->defaultAppearance ?? $this->acroFormDefaultDA() ?? '0 g /Helv 10 Tf');
+        [$font, $drFontRef, $usedAlias] = $this->resolveDrFont($rf, $da->fontAlias);
 
-        // 9. Re-emit field/widget object(s)
-        // Start from the ORIGINAL field dict (not the merged rf->dict)
-        $fieldObjNum = $rf->objectNumber;
-        $fieldResolved = $this->reader->resolve($this->reader->object($fieldObjNum));
-        if (!$fieldResolved instanceof Dictionary) {
-            throw new PdfException(
-                "Field '{$rf->name}': field object {$fieldObjNum} does not resolve to a Dictionary",
-            );
+        $widgetEntries = [];
+        $appearances = [];
+        foreach ($rf->widgetObjectNumbers !== [] ? $rf->widgetObjectNumbers : [$rf->objectNumber] as $widgetNum) {
+            ['w' => $w, 'h' => $h] = $this->widgetRect($rf, $widgetNum);
+            ['content' => $content, 'bbox' => $bbox] = $render($w, $h, $da, $font, $usedAlias);
+            [$apNum, $appearances[]] = $this->buildAppearanceXObject($content, $bbox, $usedAlias, $drFontRef, $allocate);
+            $widgetEntries[$widgetNum] = ['AP' => Dictionary::empty()->withEntry(Name::of('N'), PdfReference::to($apNum, 0))];
         }
-        $originalFieldDict = $fieldResolved;
 
-        $apAnnotDict = Dictionary::empty()
-            ->withEntry(Name::of('N'), PdfReference::to($apNum, 0));
+        return new AppliedField([...$this->reemit($rf, $fieldEntries, $widgetEntries), ...$appearances]);
+    }
+
+    /**
+     * Re-emits the ORIGINAL field dictionary (not the merged $rf->dict) and those
+     * of its widgets with the given entries set. A field that is its own widget
+     * yields a single object carrying both sets of entries.
+     *
+     * @param array<string, PdfObject> $fieldEntries
+     * @param array<int, array<string, PdfObject>> $widgetEntries keyed by widget object number
+     * @return list<IndirectObject>
+     */
+    private function reemit(ResolvedField $rf, array $fieldEntries, array $widgetEntries): array
+    {
+        $entriesByObject = [$rf->objectNumber => $fieldEntries];
+        foreach ($widgetEntries as $widgetNum => $entries) {
+            $entriesByObject[$widgetNum] = [...($entriesByObject[$widgetNum] ?? []), ...$entries];
+        }
 
         $objects = [];
-
-        if ($fieldObjNum === $widgetNum) {
-            // Field and widget are the same object: one IndirectObject with both /V and /AP
-            $combined = $originalFieldDict
-                ->withEntry(Name::of('V'), TextString::of($value))
-                ->withEntry(Name::of('AP'), $apAnnotDict);
-            $objects[] = IndirectObject::of($fieldObjNum, 0, $combined);
-        } else {
-            // Different objects: field gets /V, widget gets /AP
-            $fieldWithV = $originalFieldDict
-                ->withEntry(Name::of('V'), TextString::of($value));
-            $objects[] = IndirectObject::of($fieldObjNum, 0, $fieldWithV);
-
-            // Reuse the already-resolved widget dict (read at step 2-3) for the re-emit
-            $widgetWithAp = $widgetDict
-                ->withEntry(Name::of('AP'), $apAnnotDict);
-            $objects[] = IndirectObject::of($widgetNum, 0, $widgetWithAp);
+        foreach ($entriesByObject as $objectNumber => $entries) {
+            $dict = $this->reader->resolve($this->reader->object($objectNumber));
+            if (!$dict instanceof Dictionary) {
+                throw new PdfException(
+                    "Field '{$rf->name}': object {$objectNumber} does not resolve to a Dictionary",
+                );
+            }
+            foreach ($entries as $key => $entry) {
+                $dict = $dict->withEntry(Name::of($key), $entry);
+            }
+            $objects[] = IndirectObject::of($objectNumber, 0, $dict);
         }
-
-        $objects[] = $apObj;
-
-        return new AppliedField($objects);
+        return $objects;
     }
 
     /**
@@ -536,7 +478,7 @@ final class FieldValueApplier
      * /Rect is absent, not a PdfArray, does not have exactly 4 elements, or contains
      * a non-numeric element.
      *
-     * @return array{dict: Dictionary, w: float, h: float}
+     * @return array{w: float, h: float}
      */
     private function widgetRect(ResolvedField $rf, int $widgetObjectNumber): array
     {
@@ -577,7 +519,7 @@ final class FieldValueApplier
         }
         [$llx, $lly, $urx, $ury] = $coords;
 
-        return ['dict' => $widgetResolved, 'w' => abs($urx - $llx), 'h' => abs($ury - $lly)];
+        return ['w' => abs($urx - $llx), 'h' => abs($ury - $lly)];
     }
 
     /**
@@ -590,7 +532,7 @@ final class FieldValueApplier
         if ($this->cachedDefaultDA === false) {
             $acroForm = $this->resolvedAcroForm();
             $this->cachedDefaultDA = $acroForm !== null
-                ? DictReader::decodeText($acroForm->get(Name::of('DA')))
+                ? DictReader::stringBytes($acroForm->get(Name::of('DA')))
                 : null;
         }
         return $this->cachedDefaultDA;

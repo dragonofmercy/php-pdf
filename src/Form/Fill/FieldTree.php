@@ -64,7 +64,7 @@ final class FieldTree
         }
 
         // Seed the inherited /DA from the AcroForm dict
-        $inheritedDa = DictReader::decodeText($acroForm->get(Name::of('DA')));
+        $inheritedDa = DictReader::stringBytes($acroForm->get(Name::of('DA')));
 
         /** @var array{ft: ?string, ff: int, v: ?PdfObject, da: ?string} $inherited */
         $inherited = ['ft' => null, 'ff' => 0, 'v' => null, 'da' => $inheritedDa];
@@ -104,7 +104,7 @@ final class FieldTree
         $ft = DictReader::name($dict, 'FT', $this->reader->resolve(...)) ?? $inherited['ft'];
         $ownFf = DictReader::int($dict, 'Ff', $this->reader->resolve(...));
         $ff = $ownFf !== null ? $ownFf : $inherited['ff'];
-        $ownDa = DictReader::decodeText($dict->get(Name::of('DA')));
+        $ownDa = DictReader::stringBytes($dict->get(Name::of('DA')));
         $da = $ownDa ?? $inherited['da'];
 
         // Build qualified name from /T partial name
