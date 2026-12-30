@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- AES-256 encrypted PDFs could be rejected with "invalid password" or open as garbage (about one password hash in eight was wrong). Reading valid AES-256 files from other tools no longer fails for the same reason.
+
 ## [1.15.0] - 2026-12-29
 
 ### Added

@@ -59,11 +59,11 @@ final class PasswordHash
                 default => hash('sha512', $e, true),
             };
 
-            // Termination: round >= 64 AND last byte of E <= round - 32
+            // Termination, counting completed rounds: at least 64 AND last byte of E <= count - 32
+            $round++;
             if ($round >= 64 && ord($e[strlen($e) - 1]) <= $round - 32) {
                 break;
             }
-            $round++;
 
             if ($round > 10000) {
                 throw new PdfException('Algorithm 2.B runaway loop');

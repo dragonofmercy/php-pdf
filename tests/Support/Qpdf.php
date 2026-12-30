@@ -18,16 +18,16 @@ final class Qpdf
     /**
      * Runs `qpdf --check` on the file and asserts a clean exit, reporting
      * qpdf's own output on failure. Skips the calling test when qpdf is not
-     * on PATH.
+     * on PATH. Pass the password for an encrypted file.
      */
-    public static function assertCheck(string $path): void
+    public static function assertCheck(string $path, ?string $password = null): void
     {
         $qpdf = (new ExecutableFinder())->find('qpdf');
         if ($qpdf === null) {
             Assert::markTestSkipped('qpdf is not installed; skipping structural validation.');
         }
 
-        $process = new Process([$qpdf, '--check', $path]);
+        $process = new Process([$qpdf, ...($password === null ? [] : ['--password=' . $password]), '--check', $path]);
         $process->run();
 
         Assert::assertSame(0, $process->getExitCode(), 'qpdf --check failed: ' . $process->getOutput() . $process->getErrorOutput());
