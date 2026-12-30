@@ -7,6 +7,7 @@ namespace DragonOfMercy\PhpPdf\Tests\Unit\Modify;
 use DragonOfMercy\PhpPdf\Document;
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\PdfEditor;
+use DragonOfMercy\PhpPdf\Reader\DictReader;
 use DragonOfMercy\PhpPdf\Reader\PdfReader;
 use DragonOfMercy\PhpPdf\Reader\ReadStream;
 use DragonOfMercy\PhpPdf\Tests\Support\Qpdf;
@@ -188,5 +189,39 @@ final class PdfMetadataTest extends TestCase
             @unlink($in);
             @unlink($out);
         }
+    }
+
+    public function testNewTitleSurvivesFillingAFormStoredInTheCatalog(): void
+    {
+        $objects = [
+            1 => '<< /Type /Catalog /Pages 2 0 R /Metadata 6 0 R /AcroForm << /Fields [4 0 R] /DA (/Helv 10 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> >> >>',
+            2 => '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            3 => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Annots [4 0 R] >>',
+            4 => '<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [10 10 90 30] >>',
+            5 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+            6 => "<< /Type /Metadata /Subtype /XML /Length 3 >>\nstream\nold\nendstream",
+        ];
+        $bytes = "%PDF-1.7\n";
+        $xref = "0000000000 65535 f \n";
+        foreach ($objects as $number => $body) {
+            $xref .= sprintf("%010d 00000 n \n", strlen($bytes));
+            $bytes .= "{$number} 0 obj\n{$body}\nendobj\n";
+        }
+        $startxref = strlen($bytes);
+        $bytes .= "xref\n0 7\n{$xref}trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n{$startxref}\n%%EOF\n";
+
+        $out = PdfEditor::fromBytes($bytes)->setTitle('New title')->setField('name', 'Alice')->output();
+
+        $reader = PdfReader::fromBytes($out);
+        $info = $reader->resolve($reader->trailer()->get(Name::of('Info')) ?? PdfNull::instance());
+        self::assertInstanceOf(Dictionary::class, $info);
+        self::assertSame('New title', DictReader::decodeText($info->get(Name::of('Title')) ?? PdfNull::instance()));
+        $xmp = $reader->resolve($reader->catalog()->get(Name::of('Metadata')) ?? PdfNull::instance());
+        self::assertInstanceOf(ReadStream::class, $xmp);
+        self::assertStringContainsString('New title', $reader->decodeStream($xmp));
+        self::assertSame('Alice', PdfEditor::fromBytes($out)->field('name')?->value);
+        $acroForm = $reader->catalog()->get(Name::of('AcroForm'));
+        self::assertInstanceOf(Dictionary::class, $acroForm);
+        self::assertSame('false', $acroForm->get(Name::of('NeedAppearances'))?->toBytes());
     }
 }

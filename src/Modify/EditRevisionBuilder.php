@@ -552,7 +552,8 @@ final class EditRevisionBuilder
      */
     private function reemitAcroFormNeedAppearancesFalse(array &$newObjects): void
     {
-        $acroRef = $this->reader->catalog()->get(Name::of('AcroForm'));
+        $catalog = $this->latestCatalogDict($newObjects);
+        $acroRef = $catalog->get(Name::of('AcroForm'));
         if ($acroRef instanceof PdfReference) {
             $this->guardGenerationZero($acroRef->objectNumber, '/AcroForm');
             $acroResolved = $this->reader->resolve($acroRef);
@@ -569,14 +570,13 @@ final class EditRevisionBuilder
                 throw new PdfException('The opened PDF has no indirect /Root reference');
             }
             $this->guardGenerationZero($rootRef->objectNumber, '/Root (inline AcroForm)');
-            $catalog = $this->reader->catalog();
             if ($acroRef instanceof Dictionary) {
                 $updatedAcro = $acroRef->withEntry(Name::of('NeedAppearances'), PdfBoolean::false());
-                $newObjects[] = IndirectObject::of(
+                self::putObject($newObjects, IndirectObject::of(
                     $rootRef->objectNumber,
                     0,
                     $catalog->withEntry(Name::of('AcroForm'), $updatedAcro),
-                );
+                ));
             } else {
                 throw new PdfException('/AcroForm is neither an indirect reference nor a dictionary; cannot set /NeedAppearances');
             }

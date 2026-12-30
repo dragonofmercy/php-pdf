@@ -103,13 +103,13 @@ final class PageOperationsTest extends TestCase
 
     /** @param Closure(PdfEditor): PdfEditor $edit */
     #[DataProvider('editsOfANestedPage')]
-    public function testNestedPageKeepsEveryEditOfTheSameOperation(Closure $edit, string $annots, bool $flattened): void
+    public function testNestedPageKeepsEveryEditOfTheSameOperation(Closure $edit, string $annots, bool $flattened, int $position = 1): void
     {
         $source = self::nestedPageTreeSource();
         $out = $edit(PdfEditor::fromBytes($source))->output();
 
         self::assertSame(1, substr_count(substr($out, strlen($source)), "\n3 0 obj\n"), 'page 1 must be written once');
-        $page = PdfReader::fromBytes($out)->page(1);
+        $page = PdfReader::fromBytes($out)->page($position);
         self::assertSame(3, $page->objectNumber);
         self::assertSame('2 0 R', $page->dict->get(Name::of('Parent'))?->toBytes());
         self::assertSame([0.0, 0.0, 300.0, 400.0], $page->mediaBox);
@@ -127,12 +127,13 @@ final class PageOperationsTest extends TestCase
         }
     }
 
-    /** @return iterable<string, array{Closure(PdfEditor): PdfEditor, string, bool}> */
+    /** @return iterable<string, array{0: Closure(PdfEditor): PdfEditor, 1: string, 2: bool, 3?: int}> */
     public static function editsOfANestedPage(): iterable
     {
         $field = SignatureField::invisible('Client');
         yield 'delete' => [static fn (PdfEditor $e): PdfEditor => $e->deletePages(2), '[8 0 R]', false];
         yield 'flatten and delete' => [static fn (PdfEditor $e): PdfEditor => $e->flattenFields()->deletePages(2), '[]', true];
+        yield 'flatten and reorder' => [static fn (PdfEditor $e): PdfEditor => $e->flattenFields()->reorderPages([2, 1]), '[7 0 R]', true, 2];
         yield 'fill, delete and add a signature field' => [
             static fn (PdfEditor $e): PdfEditor => $e->setField('name', 'Alice')->deletePages(2)->addSignatureField(1, $field),
             '[8 0 R 13 0 R]',

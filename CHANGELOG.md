@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Accented and Unicode field names, values and options are now read correctly from PDFs that store them as plain strings.
 - `PdfEditor::deletePages()` and `reorderPages()` could leave a page without its size, fonts and images in PDFs that group their pages, when the page linked to a deleted page or was also flattened with `flattenFields()`. Links to deleted pages also came back after flattening. Both are fixed.
 - `PdfEditor::addSignatureField()` could silently add nothing when used together with `flattenFields()` and another change (a filled field, new metadata or a deleted page). The field is now always added.
+- `PdfEditor`: changing the metadata (`setTitle()`, for example) and filling a field together could leave the old XMP metadata in some third-party PDFs. Both changes are now kept.
 
 ## [1.15.0] - 2026-12-29
 
