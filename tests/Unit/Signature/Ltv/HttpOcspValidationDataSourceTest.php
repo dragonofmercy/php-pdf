@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Tests\Unit\Signature\Ltv;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
+use DragonOfMercy\PhpPdf\Signature\Asn1\CertificateFields;
 use DragonOfMercy\PhpPdf\Signature\Asn1\OcspRequestBuilder;
 use DragonOfMercy\PhpPdf\Signature\Ltv\CertificateChain;
 use DragonOfMercy\PhpPdf\Signature\Ltv\HttpOcspValidationDataSource;
@@ -13,6 +14,7 @@ use DragonOfMercy\PhpPdf\Tests\Support\TestCertificate;
 use DragonOfMercy\PhpPdf\Tests\Support\TestPki;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
 
 final class HttpOcspValidationDataSourceTest extends TestCase
 {
@@ -78,6 +80,36 @@ final class HttpOcspValidationDataSourceTest extends TestCase
             (new HttpOcspValidationDataSource($client))->collect($chain);
             self::assertSame([$expected], $client->requests);
         }
+    }
+
+    /** @return iterable<string, array{list<string>}> */
+    public static function keyTypes(): iterable
+    {
+        yield 'RSA' => [['-newkey', 'rsa:2048']];
+        yield 'EC' => [['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1']];
+    }
+
+    /** @param list<string> $keyOptions */
+    #[DataProvider('keyTypes')]
+    public function testIgnoresAuthorityWithTheIssuerNameButAnotherKey(array $keyOptions): void
+    {
+        $pki = $this->pki();
+        $rootDer = CertificateChain::pemToDer($pki['rootPem']);
+        $namesake = (new Process(['openssl', 'req', '-x509', '-new', ...$keyOptions, '-nodes', '-keyout', $pki['dir'] . '/namesake.key',
+            '-subj', '/CN=phppdf test root', '-config', $pki['dir'] . '/ca.cnf']))->mustRun()->getOutput();
+        self::assertSame(
+            CertificateFields::fromDer($rootDer)->subjectNameDer(),
+            CertificateFields::fromDer(CertificateChain::pemToDer($namesake))->subjectNameDer(),
+        );
+
+        $client = $this->client("\x30\x03\x0A\x01\x00");
+        $source = new HttpOcspValidationDataSource($client);
+        $source->collect([$pki['leafPem'], $namesake, $pki['rootPem']]);
+        self::assertSame([OcspRequestBuilder::build(CertificateChain::pemToDer($pki['leafPem']), $rootDer)], $client->requests);
+
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('has no issuer in chain');
+        $source->collect([$pki['leafPem'], $namesake]);
     }
 
     public function testThrowsWhenIssuerIsNotInChain(): void

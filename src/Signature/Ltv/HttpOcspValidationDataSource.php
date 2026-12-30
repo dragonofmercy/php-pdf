@@ -12,10 +12,11 @@ use DragonOfMercy\PhpPdf\Signature\Asn1\OcspRequestBuilder;
 /**
  * OCSP-based ValidationDataSource, peer to HttpCrlValidationDataSource: embeds
  * every certificate in the chain and, for each non-root certificate, builds an
- * OCSPRequest against its issuer (matched by name in the chain), fetches the
- * response from the responder named in the certificate's AIA extension, and
- * embeds it. Network or parse failures and non-successful responses throw
- * rather than dropping revocation data. The OcspClient is injectable so tests can run offline.
+ * OCSPRequest against its issuer (the certificate in the chain that has the
+ * issuer name and whose key signed it), fetches the response from the responder
+ * named in the certificate's AIA extension, and embeds it. Network or parse
+ * failures and non-successful responses throw rather than dropping revocation
+ * data. The OcspClient is injectable so tests can run offline.
  *
  * @internal
  */
@@ -40,7 +41,7 @@ final readonly class HttpOcspValidationDataSource implements ValidationDataSourc
             if (CertificateChain::isSelfSigned($pem)) {
                 continue;
             }
-            $issuerDer = self::findIssuer($certs[$index], $certs);
+            $issuerDer = self::findIssuer($pem, $chainPem);
             $urls = CertificateChain::ocspUrls($pem);
             if ($urls === []) {
                 throw new PdfException('Certificate has no OCSP responder URL (AIA); cannot make it LTV');
@@ -53,13 +54,20 @@ final readonly class HttpOcspValidationDataSource implements ValidationDataSourc
         return ValidationMaterial::of($certs, [], $ocsps);
     }
 
-    /** @param list<string> $chainDer */
-    private static function findIssuer(string $certDer, array $chainDer): string
+    /**
+     * Two authorities can share a name, so the candidate's key must also verify
+     * the certificate's signature.
+     *
+     * @param list<string> $chainPem
+     */
+    private static function findIssuer(string $certPem, array $chainPem): string
     {
-        $fields = CertificateFields::fromDer($certDer);
-        foreach ($chainDer as $candidate) {
-            if (CertificateFields::fromDer($candidate)->subjectNameDer() === $fields->issuerNameDer()) {
-                return $candidate;
+        $fields = CertificateFields::fromDer(CertificateChain::pemToDer($certPem));
+        foreach ($chainPem as $candidatePem) {
+            $candidateDer = CertificateChain::pemToDer($candidatePem);
+            if (CertificateFields::fromDer($candidateDer)->subjectNameDer() === $fields->issuerNameDer()
+                && openssl_x509_verify($certPem, $candidatePem) === 1) {
+                return $candidateDer;
             }
         }
         throw new PdfException(

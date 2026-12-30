@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- `enableLtv()` with OCSP could ask about the wrong authority when two certificates in the chain have the same name. The issuer is now also checked by its key.
+
 ## [1.16.0] - 2026-12-30
 
 ### Added
