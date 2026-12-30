@@ -99,9 +99,7 @@ final class TableRenderer
             if ($this->paginates($page) && ($y + $rowHeightPt) > $bottomLimitPt + Page::OVERFLOW_EPSILON_PT) {
                 $document = $page->document();
                 // Break only when a new page gives the row more room than it has here.
-                if ($document !== null
-                    && $document->nextPageDrawableHeightPt() - $repeatedHeaderPt > $bottomLimitPt - $y + Page::OVERFLOW_EPSILON_PT
-                ) {
+                if ($document !== null && $page->newPageGivesMoreRoom($document, $bottomLimitPt - $y, $repeatedHeaderPt)) {
                     $page = $document->addPage();
                     $page->restoreFontState($fontState);
                     $y = $page->toPt($page->margins()->top);

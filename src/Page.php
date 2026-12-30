@@ -691,11 +691,34 @@ final class Page
             }
         }
 
+        $heightPt = fn (): float => $h !== null
+            ? $this->toPt($h)
+            : $this->estimateCellHeightPt($text, $this->textState->getFontSize(), $this->textState->customLeading());
+        // Draws this same cell from the cursor of another page or column.
+        $renderOn = static fn (self $page, ?float $x): CellResult => $page->cell(
+            x: $x,
+            w: $w,
+            h: $h,
+            text: $text,
+            border: $border,
+            fill: $fill,
+            textColor: $textColor,
+            align: $align,
+            verticalAlign: $verticalAlign,
+            fit: $fit,
+            padding: $padding,
+            link: $link,
+            linkAlt: $linkAlt,
+            ln: $ln,
+            direction: $baseDirection,
+        );
+
         // Column overflow: when inside a columns() block and the cell would
         // exceed the page bottom, flow to the next column (or new page col 0)
-        // regardless of whether autoPageBreak is active.
+        // regardless of whether autoPageBreak is active. x is null so the cell
+        // picks up the new column's left edge.
         if ($columnLayout !== null && !$this->inHeaderRender) {
-            $colOverflow = $this->maybeColumnOverflow($y, $h, $text, $x, $w, $border, $fill, $textColor, $align, $verticalAlign, $fit, $padding, $link, $linkAlt, $ln, $baseDirection);
+            $colOverflow = $this->maybeColumnOverflow($y, $heightPt, static fn (self $page): CellResult => $renderOn($page, null));
             if ($colOverflow !== null) {
                 return $colOverflow;
             }
@@ -704,7 +727,7 @@ final class Page
         // Auto-page-break: when active and we are not currently rendering a
         // header, check whether this cell would overflow the bottom margin
         // and if so, delegate to a new page.
-        $broken = $this->maybeAutoBreak($x, $y, $w, $h, $text, $border, $fill, $textColor, $align, $verticalAlign, $fit, $padding, $link, $linkAlt, $ln, $baseDirection);
+        $broken = $this->maybeAutoBreak($y, $heightPt, static fn (self $page): CellResult => $renderOn($page, $x));
         if ($broken !== null) {
             return $broken;
         }
@@ -1047,7 +1070,7 @@ final class Page
             // Auto-break against the measured height, mirroring the text path: a
             // markdown cell that would overflow the bottom margin is re-rendered on
             // a fresh page (suppressing recursion via inHeaderRender there).
-            $broken = $this->maybeAutoBreakMarkdown($y, $cellHeightPt, static fn (self $page): CellResult => $page->cell(
+            $broken = $this->maybeAutoBreak($y, static fn (): float => $cellHeightPt, static fn (self $page): CellResult => $page->cell(
                 x: $x,
                 w: $w,
                 h: $h,
@@ -1131,49 +1154,6 @@ final class Page
     }
 
     /**
-     * Auto-page-break for {@see renderMarkdownCell()}. Mirrors {@see maybeAutoBreak()}
-     * but uses the already-measured markdown cell height as the overflow estimate
-     * and re-renders via $render on the new page. Returns null when no break is
-     * needed.
-     *
-     * @param \Closure(self): CellResult $render draws the same cell on the page it receives
-     */
-    private function maybeAutoBreakMarkdown(?float $y, float $cellHeightPt, \Closure $render): ?CellResult
-    {
-        if ($this->document === null
-            || !$this->document->autoPageBreak()
-            || $this->inHeaderRender
-        ) {
-            return null;
-        }
-
-        $resolvedYPt = $y !== null
-            ? $this->toPt($y)
-            : ($this->cursor->yPt() ?? null);
-
-        if ($resolvedYPt === null) {
-            return null;
-        }
-
-        $bottomLimitPt = $this->pageHeight - $this->toPt($this->document->margins()->bottom);
-        if ($resolvedYPt + $cellHeightPt <= $bottomLimitPt + self::OVERFLOW_EPSILON_PT) {
-            return null;
-        }
-
-        if (!$this->newPageGivesMoreRoom($this->document, $bottomLimitPt - $resolvedYPt)) {
-            return null;
-        }
-
-        $newPage = $this->document->addPage();
-        $newPage->inHeaderRender = true;
-        try {
-            return $render($newPage);
-        } finally {
-            $newPage->inHeaderRender = false;
-        }
-    }
-
-    /**
      * @internal Wrapped text block height in points for a given inner width.
      * The active font/size must be set by the caller (the table renderer sets
      * the column/cell font before calling). Returns lineCount * leading.
@@ -1184,9 +1164,7 @@ final class Page
         $sizePt = $this->textState->getFontSize();
         $leading = $this->textState->customLeading() ?? ($sizePt * 1.2);
         $renderer = new CellRenderer(stream: $this->stream);
-        // Shape Arabic before measuring (matches drawTableCell): presentation
-        // forms have their own widths, so the wrap that sizes the row must see
-        // the same shaped text the draw will. No-op for non-Arabic text.
+        // Same preparation as drawTableCell(), so the row is sized for the text it draws.
         $wrap = $renderer->wrapText(self::prepareText($text), $innerWidthPt, $engine, $sizePt);
 
         return max(1, count($wrap->lines)) * $leading;
@@ -1889,38 +1867,25 @@ final class Page
     }
 
     /**
-     * Whether a new page has more height than the $roomPt left here. When it has
-     * not (an oversized cell at the page top), a break would only leave a blank page.
+     * @internal Whether a new page, less the $reservedPt drawn at its top, has more
+     * height than the $roomPt left here. When it has not (an oversized cell at the
+     * page top), a break would only leave a blank page.
      */
-    private function newPageGivesMoreRoom(Document $document, float $roomPt): bool
+    public function newPageGivesMoreRoom(Document $document, float $roomPt, float $reservedPt = 0.0): bool
     {
-        return $document->nextPageDrawableHeightPt() > $roomPt + self::OVERFLOW_EPSILON_PT;
+        return $document->nextPageDrawableHeightPt() - $reservedPt > $roomPt + self::OVERFLOW_EPSILON_PT;
     }
 
     /**
      * When auto-page-break is active and this cell would overflow the bottom
      * margin, creates a new page and renders the cell there, returning its
      * result. Returns null when no break is needed (caller renders normally).
-     * $text must already be newline-normalized.
+     *
+     * @param \Closure(): float $heightPt cell height, only computed once a break is possible
+     * @param \Closure(self): CellResult $render draws the same cell on the page it receives
      */
-    private function maybeAutoBreak(
-        ?float $x,
-        ?float $y,
-        ?float $w,
-        ?float $h,
-        string $text,
-        ?Border $border,
-        ?Color $fill,
-        ?Color $textColor,
-        TextAlign $align,
-        VerticalAlign $verticalAlign,
-        Fit $fit,
-        float|CellPadding|null $padding,
-        ?Link $link,
-        ?string $linkAlt,
-        NextPosition $ln,
-        Direction $direction = Direction::LTR, // always provided by cell(); default is a safety net
-    ): ?CellResult {
+    private function maybeAutoBreak(?float $y, \Closure $heightPt, \Closure $render): ?CellResult
+    {
         if ($this->document === null
             || !$this->document->autoPageBreak()
             || $this->inHeaderRender
@@ -1936,19 +1901,11 @@ final class Page
             return null;
         }
 
-        $estimatedHeightPt = $h !== null
-            ? $this->toPt($h)
-            : $this->estimateCellHeightPt(
-                $text,
-                $this->textState->getFontSize(),
-                $this->textState->customLeading(),
-            );
-
         $bottomLimitPt = $this->pageHeight - $this->toPt(
             $this->document->margins()->bottom,
         );
 
-        if ($resolvedYPt + $estimatedHeightPt <= $bottomLimitPt + self::OVERFLOW_EPSILON_PT) {
+        if ($resolvedYPt + $heightPt() <= $bottomLimitPt + self::OVERFLOW_EPSILON_PT) {
             return null;
         }
 
@@ -1961,24 +1918,7 @@ final class Page
         // larger than the drawable area does not recurse infinitely.
         $newPage->inHeaderRender = true;
         try {
-            return $newPage->cell(
-                x: $x,
-                y: null,
-                w: $w,
-                h: $h,
-                text: $text,
-                border: $border,
-                fill: $fill,
-                textColor: $textColor,
-                align: $align,
-                verticalAlign: $verticalAlign,
-                fit: $fit,
-                padding: $padding,
-                link: $link,
-                linkAlt: $linkAlt,
-                ln: $ln,
-                direction: $direction,
-            );
+            return $render($newPage);
         } finally {
             $newPage->inHeaderRender = false;
         }
@@ -1990,26 +1930,12 @@ final class Page
      * the next column (or a new page's column 0) and renders there, returning
      * the result. Returns null when no column overflow is needed. Assumes an
      * active column layout and !$this->inHeaderRender at the call site.
-     * $text must already be newline-normalized.
+     *
+     * @param \Closure(): float $heightPt
+     * @param \Closure(self): CellResult $render draws the same cell on the page it receives
      */
-    private function maybeColumnOverflow(
-        ?float $y,
-        ?float $h,
-        string $text,
-        ?float $x,
-        ?float $w,
-        ?Border $border,
-        ?Color $fill,
-        ?Color $textColor,
-        TextAlign $align,
-        VerticalAlign $verticalAlign,
-        Fit $fit,
-        float|CellPadding|null $padding,
-        ?Link $link,
-        ?string $linkAlt,
-        NextPosition $ln,
-        Direction $direction = Direction::LTR, // always provided by cell(); default is a safety net
-    ): ?CellResult {
+    private function maybeColumnOverflow(?float $y, \Closure $heightPt, \Closure $render): ?CellResult
+    {
         $resolvedYPt = $y !== null
             ? $this->toPt($y)
             : ($this->cursor->yPt() ?? null);
@@ -2018,17 +1944,9 @@ final class Page
             return null;
         }
 
-        $estimatedHeightPt = $h !== null
-            ? $this->toPt($h)
-            : $this->estimateCellHeightPt(
-                $text,
-                $this->textState->getFontSize(),
-                $this->textState->customLeading(),
-            );
-
         $bottomLimitPt = $this->pageHeight - $this->toPt($this->document?->margins()->bottom ?? 0.0);
 
-        if ($resolvedYPt + $estimatedHeightPt <= $bottomLimitPt + self::OVERFLOW_EPSILON_PT) {
+        if ($resolvedYPt + $heightPt() <= $bottomLimitPt + self::OVERFLOW_EPSILON_PT) {
             return null;
         }
 
@@ -2041,30 +1959,12 @@ final class Page
         }
 
         // Advance to the next column (or new page col 0) and re-render there.
-        // Pass x: null so the target cell picks up the new column's left edge;
-        // pass inHeaderRender=true as a one-shot recursion guard (a cell taller
-        // than a full column draws where it lands instead of looping).
+        // inHeaderRender is a one-shot recursion guard: a cell taller than a
+        // full column draws where it lands instead of looping.
         $targetPage = $this->advanceColumnFlow();
         $targetPage->inHeaderRender = true;
         try {
-            return $targetPage->cell(
-                x: null,
-                y: null,
-                w: $w,
-                h: $h,
-                text: $text,
-                border: $border,
-                fill: $fill,
-                textColor: $textColor,
-                align: $align,
-                verticalAlign: $verticalAlign,
-                fit: $fit,
-                padding: $padding,
-                link: $link,
-                linkAlt: $linkAlt,
-                ln: $ln,
-                direction: $direction,
-            );
+            return $render($targetPage);
         } finally {
             $targetPage->inHeaderRender = false;
         }
