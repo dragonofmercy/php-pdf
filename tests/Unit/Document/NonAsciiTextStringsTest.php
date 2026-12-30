@@ -7,6 +7,7 @@ namespace DragonOfMercy\PhpPdf\Tests\Unit\Document;
 use DragonOfMercy\PhpPdf\Document;
 use DragonOfMercy\PhpPdf\Form\Action\FieldActions;
 use DragonOfMercy\PhpPdf\Form\ButtonAction;
+use DragonOfMercy\PhpPdf\Form\Checkbox;
 use DragonOfMercy\PhpPdf\Form\Combobox;
 use DragonOfMercy\PhpPdf\Form\Listbox;
 use DragonOfMercy\PhpPdf\Form\PushButton;
@@ -91,6 +92,33 @@ final class NonAsciiTextStringsTest extends TestCase
         self::assertUtf16(self::TEXT, self::at($reader, 'AcroForm', 'Fields', 2, 'MK', 'CA'));
     }
 
+    public function testLinkedFieldsShareOneNonAsciiParent(): void
+    {
+        $doc = new Document();
+        $page = $doc->addPage();
+        foreach ([10, 100] as $x) {
+            $page->field(new TextField(x: $x, y: 10, width: 60, height: 8, name: self::TEXT . ' text', value: self::TEXT, tooltip: self::TEXT));
+            $page->field(new Checkbox(x: $x, y: 30, width: 6, height: 6, name: self::TEXT . ' check', tooltip: self::TEXT));
+            $page->field(new Combobox(x: $x, y: 50, width: 60, height: 8, name: self::TEXT . ' combo', options: [self::TEXT], value: self::TEXT, tooltip: self::TEXT));
+            $page->field(new Listbox(x: $x, y: 70, width: 60, height: 20, name: self::TEXT . ' list', options: [self::TEXT], value: [self::TEXT], multiSelect: true, tooltip: self::TEXT));
+        }
+
+        $reader = PdfReader::fromBytes($doc->output());
+
+        foreach (['text', 'check', 'combo', 'list'] as $i => $suffix) {
+            self::assertInstanceOf(PdfArray::class, self::at($reader, 'AcroForm', 'Fields', $i, 'Kids'));
+            self::assertUtf16(self::TEXT . " {$suffix}", self::at($reader, 'AcroForm', 'Fields', $i, 'T'));
+            self::assertUtf16(self::TEXT, self::at($reader, 'AcroForm', 'Fields', $i, 'TU'));
+        }
+        foreach (['V', 'DV'] as $key) {
+            self::assertUtf16(self::TEXT, self::at($reader, 'AcroForm', 'Fields', 0, $key));
+            self::assertUtf16(self::TEXT, self::at($reader, 'AcroForm', 'Fields', 2, $key));
+            self::assertUtf16(self::TEXT, self::at($reader, 'AcroForm', 'Fields', 3, $key, 0));
+        }
+        self::assertUtf16(self::TEXT, self::at($reader, 'AcroForm', 'Fields', 2, 'Opt', 0));
+        self::assertUtf16(self::TEXT, self::at($reader, 'AcroForm', 'Fields', 3, 'Opt', 0));
+    }
+
     public function testGeneratedFormCanBeFilledByFieldName(): void
     {
         $doc = new Document();
@@ -117,12 +145,12 @@ final class NonAsciiTextStringsTest extends TestCase
         self::assertUtf16(self::TEXT, self::at($reader, 'AF', 0, 'Desc'));
     }
 
-    /** Viewers search name trees by the stored bytes, where UTF-16 keys come after every ASCII one. */
+    /** Some viewers compare stored bytes, others the decoded text: one encoding per tree suits both. */
     public function testNameTreeKeysAreSortedAsStored(): void
     {
         // U+FF21 sorts before U+1F600 in UTF-8 but after its surrogate pair in UTF-16.
         $names = ["a\u{E9}", 'b', "\u{FF21}", '10', "\u{1F600}"];
-        $sorted = ['10', 'b', "a\u{E9}", "\u{1F600}", "\u{FF21}"];
+        $sorted = ['10', "a\u{E9}", 'b', "\u{1F600}", "\u{FF21}"];
         $doc = self::document();
         foreach ($names as $name) {
             $doc->addDocumentScript($name, "f('{$name}');");
@@ -132,9 +160,9 @@ final class NonAsciiTextStringsTest extends TestCase
         $reader = PdfReader::fromBytes($doc->output());
 
         foreach ($sorted as $i => $name) {
-            self::assertSame($name, DictReader::decodeText(self::at($reader, 'Names', 'JavaScript', 'Names', 2 * $i)));
+            self::assertUtf16($name, self::at($reader, 'Names', 'JavaScript', 'Names', 2 * $i));
             self::assertSame("f('{$name}');", DictReader::decodeText(self::at($reader, 'Names', 'JavaScript', 'Names', 2 * $i + 1, 'JS')));
-            self::assertSame($name, DictReader::decodeText(self::at($reader, 'Names', 'EmbeddedFiles', 'Names', 2 * $i)));
+            self::assertUtf16($name, self::at($reader, 'Names', 'EmbeddedFiles', 'Names', 2 * $i));
             self::assertSame($name, DictReader::decodeText(self::at($reader, 'Names', 'EmbeddedFiles', 'Names', 2 * $i + 1, 'UF')));
         }
     }

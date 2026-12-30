@@ -1591,22 +1591,27 @@ final class Document
     }
 
     /**
-     * Builds a single-node name tree. Keys are sorted by their stored bytes, which
-     * is how viewers search them: UTF-16 keys come after the ASCII ones.
+     * Builds a single-node name tree, keys sorted by their stored bytes. Once one key
+     * needs UTF-16 all of them use it, so the order also holds for the decoded text,
+     * which is what some viewers compare.
      *
      * @param list<array{name: string, value: PdfObject}> $entries
      */
     private static function nameTree(array $entries): Dictionary
     {
-        $keyBytes = static function (string $name): string {
-            $key = TextString::literalOrUtf16($name);
+        $utf16 = array_any($entries, static fn (array $e): bool => TextString::literalOrUtf16($e['name']) instanceof TextString);
+        $keyFor = static fn (string $name): PdfString|TextString => $utf16 && mb_check_encoding($name, 'UTF-8')
+            ? TextString::of($name)
+            : TextString::literalOrUtf16($name);
+        $storedBytes = static function (string $name) use ($keyFor): string {
+            $key = $keyFor($name);
             return $key instanceof TextString ? $key->encodedValue() : $key->value();
         };
-        usort($entries, static fn (array $a, array $b): int => strcmp($keyBytes($a['name']), $keyBytes($b['name'])));
+        usort($entries, static fn (array $a, array $b): int => strcmp($storedBytes($a['name']), $storedBytes($b['name'])));
 
         $items = [];
         foreach ($entries as $entry) {
-            $items[] = TextString::literalOrUtf16($entry['name']);
+            $items[] = $keyFor($entry['name']);
             $items[] = $entry['value'];
         }
         return Dictionary::empty()->withEntry(Name::of('Names'), PdfArray::of(...$items));

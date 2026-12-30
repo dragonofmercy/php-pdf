@@ -13,7 +13,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
-use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
+use DragonOfMercy\PhpPdf\Writer\Object\TextString;
 
 /**
  * Builds the indirect objects for one incremental revision that adds a
@@ -52,7 +52,7 @@ final readonly class AppendedFieldRevisionBuilder
                 PdfNumber::ofInt(0),
                 PdfNumber::ofInt(0),
             ))
-            ->withEntry(Name::of('T'), PdfString::of($fieldName))
+            ->withEntry(Name::of('T'), TextString::literalOrUtf16($fieldName))
             ->withEntry(Name::of('V'), PdfReference::to($valueId, 0));
         $objects[] = IndirectObject::of($fieldId, 0, $fieldDict);
 
@@ -174,7 +174,7 @@ final readonly class AppendedFieldRevisionBuilder
                 PdfNumber::ofFloat($rect[2]),
                 PdfNumber::ofFloat($rect[3]),
             ))
-            ->withEntry(Name::of('T'), PdfString::of($fieldName))
+            ->withEntry(Name::of('T'), TextString::literalOrUtf16($fieldName))
             ->withEntry(Name::of('V'), PdfReference::to($valueId, 0))
             ->withEntry(Name::of('AP'), Dictionary::empty()
                 ->withEntry(Name::of('N'), PdfReference::to($apId, 0)))

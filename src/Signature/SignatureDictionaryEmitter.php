@@ -9,6 +9,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\IndirectObject;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
 use DragonOfMercy\PhpPdf\Writer\Object\RawValue;
+use DragonOfMercy\PhpPdf\Writer\Object\TextString;
 use DragonOfMercy\PhpPdf\Writer\PdfDate;
 
 /**
@@ -33,13 +34,13 @@ final readonly class SignatureDictionaryEmitter
             ->withEntry(Name::of('M'), PdfString::of(PdfDate::format($sig->signedAt)));
 
         if ($sig->reason !== null) {
-            $dict = $dict->withEntry(Name::of('Reason'), PdfString::of($sig->reason));
+            $dict = $dict->withEntry(Name::of('Reason'), TextString::literalOrUtf16($sig->reason));
         }
         if ($sig->location !== null) {
-            $dict = $dict->withEntry(Name::of('Location'), PdfString::of($sig->location));
+            $dict = $dict->withEntry(Name::of('Location'), TextString::literalOrUtf16($sig->location));
         }
         if ($sig->contactInfo !== null) {
-            $dict = $dict->withEntry(Name::of('ContactInfo'), PdfString::of($sig->contactInfo));
+            $dict = $dict->withEntry(Name::of('ContactInfo'), TextString::literalOrUtf16($sig->contactInfo));
         }
 
         return IndirectObject::of($objectNumber, 0, $dict);

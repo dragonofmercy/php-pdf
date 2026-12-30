@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PdfEditor::deletePages()` and `reorderPages()` could leave a page without its size, fonts and images in PDFs that group their pages, when the page linked to a deleted page or was also flattened with `flattenFields()`. Links to deleted pages also came back after flattening. Both are fixed.
 - `PdfEditor::addSignatureField()` could silently add nothing when used together with `flattenFields()` and another change (a filled field, new metadata or a deleted page). The field is now always added.
 - `PdfEditor`: changing the metadata (`setTitle()`, for example) and filling a field together could leave the old XMP metadata in some third-party PDFs. Both changes are now kept.
-- Accented and other non-ASCII text showed as garbled characters in bookmark titles, form fields (names, values, options, tooltips, button captions) and attachment names and descriptions, and was misread in JavaScript actions. It now displays correctly.
+- Accented and other non-ASCII text showed as garbled characters in bookmark titles, form fields (names, values, options, tooltips, button captions), attachment names and descriptions, and signature details (reason, location, contact, field name), and was misread in JavaScript actions. It now displays correctly.
 - Attachments added out of alphabetical order could be missed by viewers that look them up by name. They are now sorted.
 - `addDocumentScript()` no longer fails on a numeric name such as `'10'`.
 
