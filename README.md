@@ -92,7 +92,7 @@ composer install
 composer check   # PHPStan (level max) + PHPUnit
 ```
 
-See the [Contributing](https://github.com/dragonofmercy/php-pdf/wiki/Contributing) wiki page for coding conventions, golden fixture workflow, and how to add new features.
+Open an issue before writing code: see [CONTRIBUTING](.github/CONTRIBUTING.md) for how contributions work, and the [Contributing](https://github.com/dragonofmercy/php-pdf/wiki/Contributing) wiki page for coding conventions, golden fixture workflow, and how to add new features.
 
 ## AI disclaimer
 
