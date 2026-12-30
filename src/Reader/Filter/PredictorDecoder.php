@@ -65,7 +65,7 @@ final readonly class PredictorDecoder
 
     private static function applyPng(string $data, int $colors, int $bitsPerComponent, int $rowLength): string
     {
-        $bytesPerPixel = max(1, intdiv($colors * $bitsPerComponent, 8));
+        $bytesPerPixel = intdiv($colors * $bitsPerComponent + 7, 8);
         $out = '';
         $previous = str_repeat("\x00", $rowLength);
         $offset = 0;

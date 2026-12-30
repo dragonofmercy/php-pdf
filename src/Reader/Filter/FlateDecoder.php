@@ -44,7 +44,7 @@ final readonly class FlateDecoder
         }
         if ($out === false) {
             throw new PdfParseException(str_contains($warnings, 'insufficient memory')
-                ? "FlateDecode failed: stream inflates past {$maxLength} bytes, the most allowed with memory_limit at " . ini_get('memory_limit')
+                ? "FlateDecode failed: stream inflates past {$maxLength} bytes (at most 512 MB is allowed, less when memory_limit leaves less room; it is " . ini_get('memory_limit') . ')'
                 : 'FlateDecode failed: data is not valid zlib or raw deflate');
         }
         if ($predictor > 1) {

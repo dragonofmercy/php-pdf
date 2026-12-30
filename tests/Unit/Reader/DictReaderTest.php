@@ -6,11 +6,13 @@ namespace DragonOfMercy\PhpPdf\Tests\Unit\Reader;
 
 use DragonOfMercy\PhpPdf\Reader\DictReader;
 use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
+use DragonOfMercy\PhpPdf\Writer\Object\HexString;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
 use PHPUnit\Framework\TestCase;
 
 final class DictReaderTest extends TestCase
@@ -36,5 +38,11 @@ final class DictReaderTest extends TestCase
         $dict = Dictionary::empty()->withEntry(Name::of('Length'), PdfReference::to(5, 0));
         $resolve = static fn (PdfObject $o): PdfObject => $o instanceof PdfReference ? PdfNumber::ofInt(77) : $o;
         self::assertSame(77, DictReader::int($dict, 'Length', $resolve));
+    }
+
+    public function testDecodeTextStripsAUtf8ByteOrderMark(): void
+    {
+        self::assertSame("caf\u{E9}", DictReader::decodeText(PdfString::of("\xEF\xBB\xBFcaf\u{E9}")));
+        self::assertSame('name', DictReader::decodeText(HexString::of('efbbbf6e616d65')));
     }
 }

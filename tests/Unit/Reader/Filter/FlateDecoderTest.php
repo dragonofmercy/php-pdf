@@ -81,6 +81,12 @@ final class FlateDecoderTest extends TestCase
         self::assertSame("\x01\x02\x03\x02\x03\x04", PredictorDecoder::apply($row, 11, 3, 8, 2));
     }
 
+    public function testPixelsNarrowerThanWholeBytesRoundTheStrideUp(): void
+    {
+        // 3 colors x 4 bits = 12 bits per pixel, so Sub refers 2 bytes back
+        self::assertSame("\x10\x20\x15", PredictorDecoder::apply("\x01" . "\x10\x20\x05", 11, 3, 4, 2));
+    }
+
     public function testTruncatedPredictorRowThrows(): void
     {
         $this->expectException(PdfParseException::class);
@@ -151,6 +157,7 @@ final class FlateDecoderTest extends TestCase
             self::fail('Expected the output cap to be hit');
         } catch (PdfParseException $e) {
             self::assertStringContainsString('memory_limit', $e->getMessage());
+            self::assertStringContainsString('at most 512 MB', $e->getMessage());
             self::assertStringNotContainsString('not valid', $e->getMessage());
         } finally {
             ini_set('memory_limit', $limit);

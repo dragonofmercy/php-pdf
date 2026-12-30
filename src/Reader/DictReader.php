@@ -88,7 +88,8 @@ final readonly class DictReader
 
     /**
      * Decodes a PDF text-string object (TextString, PdfString, or HexString) to
-     * a PHP UTF-8 string: UTF-16BE after a \xFE\xFF BOM, else single-byte text.
+     * a PHP UTF-8 string: UTF-16BE after a \xFE\xFF BOM, UTF-8 after a \xEF\xBB\xBF
+     * one, else single-byte text.
      * Returns null for a null input, an invalid hex payload, or any other type.
      */
     public static function decodeText(?PdfObject $value): ?string
@@ -102,6 +103,9 @@ final readonly class DictReader
         }
         if (str_starts_with($bytes, "\xFE\xFF")) {
             return mb_convert_encoding(substr($bytes, 2), 'UTF-8', 'UTF-16BE');
+        }
+        if (str_starts_with($bytes, "\xEF\xBB\xBF")) {
+            $bytes = substr($bytes, 3);
         }
         // php-pdf up to 1.15 wrote form names and values as raw UTF-8: keep those readable.
         if (mb_check_encoding($bytes, 'UTF-8')) {
