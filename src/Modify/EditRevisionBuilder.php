@@ -642,7 +642,7 @@ final class EditRevisionBuilder
             $value = $filledThisSession
                 ? $this->pending->fieldEdits[$name]
                 : FieldValueDecoder::decode($rf, $this->reader);
-            $targets[] = new FlattenTarget($rf, $value, $filledThisSession || $regenerateAll);
+            $targets[] = new FlattenTarget($rf, $value, $filledThisSession || $regenerateAll, $filledThisSession);
         }
 
         $allocate = function () use (&$nextNumber): int {

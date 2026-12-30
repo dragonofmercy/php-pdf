@@ -86,11 +86,7 @@ final class FieldValueApplier
             throw new PdfException("Field '{$rf->name}' has no widget annotation");
         }
 
-        $onStates = [];
-        foreach ($rf->widgetObjectNumbers as $widgetNum) {
-            $widget = $this->reader->resolve($this->reader->object($widgetNum));
-            $onStates[$widgetNum] = $widget instanceof Dictionary ? $this->onStateName($widget) : null;
-        }
+        $onStates = $this->onStates($rf);
         $onState = array_find($onStates, static fn (?string $state): bool => $state !== null);
         if ($onState === null) {
             throw new PdfException(
@@ -105,6 +101,21 @@ final class FieldValueApplier
             ['V' => Name::of($target)],
             array_map(static fn (?string $state): array => ['AS' => Name::of($state === $target ? $target : 'Off')], $onStates),
         ));
+    }
+
+    /**
+     * The on-state name of each widget of the field, by widget object number.
+     *
+     * @return array<int, ?string>
+     */
+    public function onStates(ResolvedField $rf): array
+    {
+        $onStates = [];
+        foreach ($rf->widgetObjectNumbers as $widgetNum) {
+            $widget = $this->reader->resolve($this->reader->object($widgetNum));
+            $onStates[$widgetNum] = $widget instanceof Dictionary ? $this->onStateName($widget) : null;
+        }
+        return $onStates;
     }
 
     /**
@@ -179,7 +190,7 @@ final class FieldValueApplier
      * Returns the non-'Off' key name from /AP /N of a widget dict, or null when
      * /AP or /N is absent or all keys are 'Off'.
      */
-    private function onStateName(Dictionary $widgetDict): ?string
+    public function onStateName(Dictionary $widgetDict): ?string
     {
         $apRaw = $widgetDict->get(Name::of('AP'));
         if ($apRaw === null) {

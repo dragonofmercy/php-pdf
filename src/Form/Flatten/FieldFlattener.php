@@ -91,7 +91,8 @@ final class FieldFlattener
 
     /**
      * True when a viewer shows nothing for the widget: it is hidden, or it is an
-     * unselected checkbox / radio without an /Off appearance (which is optional).
+     * unselected checkbox / radio without an /Off appearance (which is optional)
+     * or without any appearance.
      */
     private function drawsNothing(FlattenTarget $target, Dictionary $widget): bool
     {
@@ -104,10 +105,14 @@ final class FieldFlattener
         }
         $ap = $this->resolveEntry($widget, 'AP');
         $n = $ap instanceof Dictionary ? $this->resolveEntry($ap, 'N') : null;
-        if (!$n instanceof Dictionary || $this->wantedState($target, $n) !== 'Off') {
+        $selected = $target->value !== null && $target->value !== false;
+        if (!$n instanceof Dictionary) {
+            return !$selected && !$n instanceof ReadStream;
+        }
+        if ($this->wantedState($target, $widget, $n) !== 'Off') {
             return false;
         }
-        if ($n->entries() === [] && $target->value !== null && $target->value !== false) {
+        if ($n->entries() === [] && $selected) {
             return false; // selected but no state to draw: let appearanceFor() report it
         }
         $off = $this->resolveEntry($n, 'Off');
@@ -183,33 +188,48 @@ final class FieldFlattener
             return $ref instanceof PdfReference ? $ref->objectNumber : null; // text / choice: a single stream
         }
         // Checkbox / radio: pick the stream for the wanted state.
-        $state = $this->wantedState($target, $n);
+        $state = $this->wantedState($target, $widget, $n);
         $stateRef = $n->get(Name::of($state));
         return $stateRef instanceof PdfReference ? $stateRef->objectNumber : null;
     }
 
     /**
-     * The /AS state name to burn for a checkbox/radio widget given the final
-     * value: the matching on-state when selected, else 'Off'.
+     * The state name to burn for a checkbox/radio widget: the one it shows now,
+     * unless its appearance is out of date, then its on-state when the final value
+     * selects it, else 'Off'.
      */
-    private function wantedState(FlattenTarget $target, Dictionary $nDict): string
+    private function wantedState(FlattenTarget $target, Dictionary $widget, Dictionary $nDict): string
     {
-        $onState = null;
-        foreach ($nDict->entries() as [$key, $_v]) {
-            if ($key->value() !== 'Off') {
-                $onState = $key->value();
-                break;
+        if (!$target->regenerate) {
+            $shown = DictReader::name($widget, 'AS', $this->reader->resolve(...));
+            if ($shown !== null && ($shown === 'Off' || $nDict->get(Name::of($shown)) !== null)) {
+                return $shown;
             }
         }
+        $onState = $this->applier->onStateName($widget);
         if ($onState === null) {
             return 'Off';
         }
         $value = $target->value;
         if ($target->field->type === FormFieldType::Checkbox) {
-            return $value === true ? $onState : 'Off';
+            return $value === true && $onState === $this->checkedState($target) ? $onState : 'Off';
         }
         // Radio: value is the chosen export name; this widget is on iff it matches.
         return (is_string($value) && $value === $onState) ? $onState : 'Off';
+    }
+
+    /**
+     * The on-state that a checked checkbox selects among its widgets: the stored
+     * /V when it names one, else the first one, as setField() does.
+     */
+    private function checkedState(FlattenTarget $target): ?string
+    {
+        $onStates = $this->applier->onStates($target->field);
+        $stored = $target->filled ? null : DictReader::name($target->field->dict, 'V', $this->reader->resolve(...));
+
+        return $stored !== null && in_array($stored, $onStates, true)
+            ? $stored
+            : array_find($onStates, static fn (?string $state): bool => $state !== null);
     }
 
     /**

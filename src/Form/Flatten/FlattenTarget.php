@@ -11,7 +11,8 @@ use DragonOfMercy\PhpPdf\Form\Fill\ResolvedField;
  * setField value if it was filled this session, else the current /V decoded by
  * PdfEditor), and whether its appearance must be regenerated (true when the
  * field was filled this session, so the burned appearance reflects the new
- * value; false to reuse the existing /AP).
+ * value; false to reuse the existing /AP). $filled tells a value set this
+ * session from a stored one that only needs a new appearance.
  *
  * @internal
  */
@@ -22,5 +23,6 @@ final readonly class FlattenTarget
         public ResolvedField $field,
         public string|bool|array|null $value,
         public bool $regenerate,
+        public bool $filled = false,
     ) {}
 }

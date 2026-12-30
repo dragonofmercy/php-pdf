@@ -255,6 +255,8 @@ final class FlattenFieldsTest extends TestCase
     {
         yield 'checkbox' => ['/V /Off /AS /Off /AP << /N << /Yes 13 0 R >> >>'];
         yield 'checkbox, indirect state dictionary' => ['/V /Off /AS /Off /AP << /N 14 0 R >>'];
+        yield 'checkbox without any appearance' => ['/V /Off'];
+        yield 'radio without any appearance' => ['/Ff 32768'];
         yield 'radio, other option chosen' => ['/Ff 32768 /V /Other /AS /Off /AP << /N << /Yes 13 0 R >> >>'];
     }
 
@@ -267,6 +269,38 @@ final class FlattenFieldsTest extends TestCase
 
         $resources = PdfReader::fromBytes($out)->page(1)->resources;
         self::assertSame('<< /XObject << /PXFlat0 13 0 R >> >>', $resources?->toBytes());
+    }
+
+    public function testFlattenBurnsTheStateTheWidgetShowsWhenTheFieldHasNoValue(): void
+    {
+        $out = self::flattenHandBuiltForm('10 0 R', '10 0 R', [
+            10 => '<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /AS /Yes /Rect [10 700 30 720] /AP << /N << /Yes 13 0 R >> >> >>',
+        ]);
+
+        self::assertSame('<< /XObject << /PXFlat0 13 0 R >> >>', PdfReader::fromBytes($out)->page(1)->resources?->toBytes());
+    }
+
+    /** @param array<string, string|bool> $fill */
+    #[DataProvider('twoWidgetCheckboxes')]
+    public function testFlattenBurnsOneOfTwoCheckboxWidgetsWithDifferentStates(string $value, string $formEntries, array $fill, string $burned): void
+    {
+        $out = self::flattenHandBuiltForm('10 0 R 11 0 R', '9 0 R', [
+            4 => "<< /Fields [9 0 R] {$formEntries} >>",
+            9 => "<< /FT /Btn /T (agree) {$value} /Kids [10 0 R 11 0 R] >>",
+            10 => '<< /Type /Annot /Subtype /Widget /Parent 9 0 R /Rect [10 700 30 720] /AP << /N << /A 13 0 R >> >> >>',
+            11 => '<< /Type /Annot /Subtype /Widget /Parent 9 0 R /Rect [40 700 60 720] /AP << /N << /B 14 0 R >> >> >>',
+            14 => "<< /Type /XObject /Subtype /Form /BBox [0 0 100 20] /Length 3 >>\nstream\n1 g\nendstream",
+        ], fill: $fill);
+
+        self::assertSame("<< /XObject << /PXFlat0 {$burned} >> >>", PdfReader::fromBytes($out)->page(1)->resources?->toBytes());
+    }
+
+    /** @return iterable<string, array{string, string, array<string, string|bool>, string}> */
+    public static function twoWidgetCheckboxes(): iterable
+    {
+        yield 'filled: the state setField() picks' => ['/V /Off', '', ['agree' => true], '13 0 R'];
+        yield 'not filled: the stored value' => ['/V /B', '', [], '14 0 R'];
+        yield 'not filled, stale appearances' => ['/V /B', '/NeedAppearances true', [], '14 0 R'];
     }
 
     public function testFlattenCheckedButtonWithoutAnyAppearanceStateStillThrows(): void
@@ -320,8 +354,9 @@ final class FlattenFieldsTest extends TestCase
      *
      * @param array<int, string> $objects extra objects, number => body
      * @param ?list<string> $names
+     * @param array<string, string|bool> $fill field values set before flattening
      */
-    private static function flattenHandBuiltForm(string $annots, string $fields, array $objects, string $pageExtra = '', ?array $names = null): string
+    private static function flattenHandBuiltForm(string $annots, string $fields, array $objects, string $pageExtra = '', ?array $names = null, array $fill = []): string
     {
         $objects += [
             1 => '<< /Type /Catalog /Pages 2 0 R /AcroForm 4 0 R >>',
@@ -339,6 +374,10 @@ final class FlattenFieldsTest extends TestCase
         $startxref = strlen($bytes);
         $bytes .= "xref\n0 1\n0000000000 65535 f \n{$xref}trailer\n<< /Size 15 /Root 1 0 R >>\nstartxref\n{$startxref}\n%%EOF\n";
 
-        return PdfEditor::fromBytes($bytes)->flattenFields($names)->output();
+        $pdf = PdfEditor::fromBytes($bytes);
+        foreach ($fill as $name => $value) {
+            $pdf->setField($name, $value);
+        }
+        return $pdf->flattenFields($names)->output();
     }
 }

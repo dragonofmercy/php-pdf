@@ -22,7 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Encrypted documents using a custom font (`registerFontFamily()`) or a palette PNG had unreadable fonts and wrong image colors. Both are now encrypted correctly, including palette PNGs added to an encrypted PDF with `PdfEditor`.
 - `PdfEditor::flattenFields()` could remove the images of a page in some third-party PDFs. They are now kept.
 - `PdfEditor::flattenFields()` no longer prints hidden fields on the page; they are only removed.
-- `PdfEditor::flattenFields()` no longer throws on unchecked checkboxes and radio buttons that have no "off" appearance.
+- `PdfEditor::flattenFields()` no longer throws on unchecked checkboxes and radio buttons that have no "off" appearance, or no appearance at all.
+- `PdfEditor::flattenFields()` now keeps the check marks shown on the page: a box checked on screen but without a stored value disappeared, and a checkbox field with two boxes was drawn with both checked.
 - `PdfEditor::flattenFields()` now removes fields nested in a group (`form.name`); they were still listed as fillable.
 - `PdfEditor::setField()` on a form whose fields and on-page boxes are separate objects (pdf-lib, for example) saved a checkbox as unchecked and left the old text on screen. The value is now saved, and every box showing the field is updated.
 - `PdfEditor::flattenFields()` now draws the text at the right size in each box when a field appears several times.
