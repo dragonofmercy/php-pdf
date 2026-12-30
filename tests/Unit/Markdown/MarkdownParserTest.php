@@ -9,6 +9,7 @@ use DragonOfMercy\PhpPdf\Markdown\Node\BlockQuote;
 use DragonOfMercy\PhpPdf\Markdown\Node\BulletList;
 use DragonOfMercy\PhpPdf\Markdown\Node\CodeBlock;
 use DragonOfMercy\PhpPdf\Markdown\Node\Heading;
+use DragonOfMercy\PhpPdf\Markdown\Node\ListItem;
 use DragonOfMercy\PhpPdf\Markdown\Node\OrderedList;
 use DragonOfMercy\PhpPdf\Markdown\Node\Paragraph;
 use DragonOfMercy\PhpPdf\Markdown\Node\TextRun;
@@ -109,6 +110,18 @@ final class MarkdownParserTest extends TestCase
         $nested = $firstItem->blocks[1];
         self::assertInstanceOf(BulletList::class, $nested);
         self::assertCount(1, $nested->items);
+    }
+
+    public function testLongBlankRunInsideListItemKeepsTheItemOpen(): void
+    {
+        // Looking ahead again from every blank line would take minutes at this size.
+        $blocks = MarkdownParser::parse("- a\n" . str_repeat("\n", 100_000) . "  b\n- c");
+
+        $item = static fn (string ...$texts): ListItem => new ListItem(array_map(
+            static fn (string $text): Paragraph => new Paragraph([new TextRun($text, false, false, false)]),
+            array_values($texts),
+        ));
+        self::assertEquals([new BulletList([$item('a', 'b'), $item('c')], true)], $blocks);
     }
 
     public function testBlockNestingBeyondTheLimitStaysPlainText(): void

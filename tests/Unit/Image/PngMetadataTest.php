@@ -185,8 +185,21 @@ final class PngMetadataTest extends TestCase
     public function testRejectsIdatLargerThanTheAnnouncedSize(): void
     {
         $this->expectException(PdfException::class);
-        $this->expectExceptionMessage('more data than the image size');
-        PngMetadata::parse(self::png(1, 1, 8, 6, str_repeat("\x00", 1_000_000)));
+        $this->expectExceptionMessage('far more data than the image size');
+        PngMetadata::parse(self::png(1, 1, 8, 6, str_repeat("\x00", 5_000_000)));
+    }
+
+    public function testIgnoresSurplusBytesAfterThePixels(): void
+    {
+        $pixels = "\x00\x10\x20\x30\x40\x50\x60\x70\x80";
+        $clean = Image::fromBytes(self::png(2, 1, 8, 6, $pixels));
+        $surplus = Image::fromBytes(self::png(2, 1, 8, 6, $pixels . str_repeat("\xAA", 10_000)));
+
+        self::assertInstanceOf(PngMetadata::class, $clean->metadata);
+        self::assertInstanceOf(PngMetadata::class, $surplus->metadata);
+        self::assertSame("\x00\x40\x80", gzuncompress((string) $surplus->metadata->alphaBytes));
+        self::assertSame($clean->metadata->colorBytes, $surplus->metadata->colorBytes);
+        self::assertEquals((new ImageEmbedder())->embed($clean, 1), (new ImageEmbedder())->embed($surplus, 1));
     }
 
     public function testRejectsTransparentImageThatDoesNotFitInMemoryLimit(): void

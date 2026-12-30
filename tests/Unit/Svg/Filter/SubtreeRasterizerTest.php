@@ -60,10 +60,10 @@ final class SubtreeRasterizerTest extends TestCase
 
     public function testRejectsPngHoldingMoreDataThanItsSize(): void
     {
-        $image = Image::fromBytes(self::redPng2x2(extra: str_repeat("\x00", 1_000_000)));
+        $image = Image::fromBytes(self::redPng2x2(extra: str_repeat("\x00", 5_000_000)));
 
         $this->expectException(PdfException::class);
-        $this->expectExceptionMessage('more data than the image size');
+        $this->expectExceptionMessage('far more data than the image size');
         (new SubtreeRasterizer([$image]))->rasterize(self::groupOfOneImage(), SvgMatrix::identity(), 4, 4);
     }
 

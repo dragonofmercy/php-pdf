@@ -392,8 +392,9 @@ final class MarkdownParser
                         $j++;
                     }
                     if($j < $count && self::indentWidth($lines[$j]) >= $contentIndent) {
-                        $itemLines[] = '';
-                        $i++;
+                        // Keep the whole run at once: looking ahead from each blank is quadratic.
+                        array_push($itemLines, ...array_fill(0, $j - $i, ''));
+                        $i = $j;
                         continue;
                     }
                     $sawBlankBetween = true;

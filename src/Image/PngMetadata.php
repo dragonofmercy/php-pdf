@@ -34,6 +34,9 @@ final readonly class PngMetadata
     /** Above an A0 poster at 300 dpi (140 megapixels). */
     private const int MAX_PIXELS = 200_000_000;
 
+    /** Some encoders write extra bytes after the pixels: they are ignored up to this size. */
+    private const int MAX_SURPLUS_BYTES = 1024 * 1024;
+
     public function __construct(
         public int $width,
         public int $height,
@@ -257,20 +260,20 @@ final readonly class PngMetadata
 
     /**
      * Inflates and de-filters $idat into $height rows of $rowBytes raw bytes. The
-     * output is capped to what the header announces, so a tiny file cannot inflate
-     * to gigabytes.
+     * output is capped to what the header announces plus a small surplus, so a tiny
+     * file cannot inflate to gigabytes.
      */
     public static function scanlines(string $idat, int $rowBytes, int $height, int $bpp): string
     {
-        $decompressed = @gzuncompress($idat, $height * (1 + $rowBytes));
+        $decompressed = @gzuncompress($idat, $height * (1 + $rowBytes) + self::MAX_SURPLUS_BYTES);
         if ($decompressed === false) {
-            throw new PdfException('PNG IDAT zlib decompression failed (corrupt data, or more data than the image size)');
+            throw new PdfException('PNG IDAT zlib decompression failed (corrupt data, or far more data than the image size)');
         }
         return PngFilters::unfilter($decompressed, intdiv($rowBytes, $bpp), $height, $bpp);
     }
 
     private static function assertFits(int $width, int $height, int $peakBytes): void
     {
-        OutputLimit::assertFits($peakBytes, "PNG image of {$width}x{$height} pixels");
+        OutputLimit::assertFits($peakBytes + self::MAX_SURPLUS_BYTES, "PNG image of {$width}x{$height} pixels");
     }
 }
