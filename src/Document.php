@@ -1030,28 +1030,53 @@ final class Document
         return false;
     }
 
-    private function outputWithoutMetadata(): string
+    /**
+     * Builds the objects common to every output path, in their numbering order: the
+     * catalog (object 1), the pages root (object 2), then from $firstObjectNumber the
+     * pages with their resources, outlines, attachments, output intent and structure
+     * tree. The caller owns the objects between 2 and $firstObjectNumber.
+     *
+     * @return array{catalog: IndirectObject, pages: IndirectObject, body: list<IndirectObject>, pageRefs: list<PdfReference>, acroFormRef: ?PdfReference}
+     */
+    private function assembleObjects(int $firstObjectNumber, ?PdfReference $metadataStreamRef): array
     {
         $pagesRef = PdfReference::to(2, 0);
-
-        [$pageAndContentObjects, $pageRefs, $pageHeightsPt, $allWidgets, $acroFormRef, $linkAnnotationMap] = $this->buildPagesFontsImages(firstObjectNumber: 3, pagesRef: $pagesRef);
-        unset($allWidgets); // consumed inside buildPagesFontsImages
+        [$body, $pageRefs, $pageHeightsPt, , $acroFormRef, $linkAnnotationMap] = $this->buildPagesFontsImages($firstObjectNumber, $pagesRef);
 
         $catalogDict = Dictionary::empty()
             ->withEntry(Name::of('Type'), Name::of('Catalog'))
             ->withEntry(Name::of('Pages'), $pagesRef);
+        if ($metadataStreamRef !== null) {
+            $catalogDict = $catalogDict->withEntry(Name::of('Metadata'), $metadataStreamRef);
+        }
         if ($acroFormRef !== null) {
             $catalogDict = $catalogDict->withEntry(Name::of('AcroForm'), $acroFormRef);
         }
         $catalogDict = $this->withViewerPrefs($catalogDict, $pageRefs);
 
-        $nextObjectNumber = 3 + count($pageAndContentObjects);
-        [$catalogDict, $outlineObjects] = $this->withOutlines($catalogDict, $pageRefs, $pageHeightsPt, $nextObjectNumber);
-        $nextObjectNumber += count($outlineObjects);
-        $catalogDict = $this->withNames($catalogDict, []);
-        [$catalogDict, $structObjects] = $this->withStructTree($catalogDict, $pageRefs, $nextObjectNumber, $linkAnnotationMap);
+        [$catalogDict, $outlineObjects] = $this->withOutlines($catalogDict, $pageRefs, $pageHeightsPt, $firstObjectNumber + count($body));
+        array_push($body, ...$outlineObjects);
 
-        $catalog = IndirectObject::of(1, 0, $catalogDict);
+        [$catalogDict, $attachmentObjects] = $this->withNamesAndAttachments($catalogDict, $firstObjectNumber + count($body));
+        array_push($body, ...$attachmentObjects);
+
+        if ($this->pdfALevel !== null) {
+            $profileNumber = $firstObjectNumber + count($body);
+            $intentNumber = $profileNumber + 1;
+            [$intent, $profile] = (new OutputIntent())->build(
+                intentObjectNumber: $intentNumber,
+                profileObjectNumber: $profileNumber,
+                iccBytes: self::srgbIccProfile($this->pdfALevel->usesV2OutputIntentProfile()),
+            );
+            array_push($body, $intent, $profile);
+            $catalogDict = $catalogDict->withEntry(
+                Name::of('OutputIntents'),
+                PdfArray::of(PdfReference::to($intentNumber, 0)),
+            );
+        }
+
+        [$catalogDict, $structObjects] = $this->withStructTree($catalogDict, $pageRefs, $firstObjectNumber + count($body), $linkAnnotationMap);
+        array_push($body, ...$structObjects);
 
         $pages = IndirectObject::of(
             2,
@@ -1062,10 +1087,20 @@ final class Document
                 ->withEntry(Name::of('Count'), PdfNumber::ofInt(count($this->pages))),
         );
 
-        return (new PdfWriter())->write(
-            [$catalog, $pages, ...$pageAndContentObjects, ...$outlineObjects, ...$structObjects],
-            $catalog->reference(),
-        );
+        return [
+            'catalog' => IndirectObject::of(1, 0, $catalogDict),
+            'pages' => $pages,
+            'body' => $body,
+            'pageRefs' => $pageRefs,
+            'acroFormRef' => $acroFormRef,
+        ];
+    }
+
+    private function outputWithoutMetadata(): string
+    {
+        ['catalog' => $catalog, 'pages' => $pages, 'body' => $body] = $this->assembleObjects(3, null);
+
+        return (new PdfWriter())->write([$catalog, $pages, ...$body], $catalog->reference());
     }
 
     private function outputWithMetadata(Metadata $metadata): string
@@ -1080,59 +1115,8 @@ final class Document
         // obj 3 and page objects start at obj 4, keeping object numbers contiguous.
         $omitsInfo = $this->pdfALevel?->omitsInfoDictionary() ?? false;
 
-        $pagesRef = PdfReference::to(2, 0);
         $metadataStreamRef = $omitsInfo ? PdfReference::to(3, 0) : PdfReference::to(4, 0);
-        $firstPageObjectNumber = $omitsInfo ? 4 : 5;
-
-        [$pageAndContentObjects, $pageRefs, $pageHeightsPt, $allWidgets, $acroFormRef, $linkAnnotationMap] = $this->buildPagesFontsImages(firstObjectNumber: $firstPageObjectNumber, pagesRef: $pagesRef);
-        unset($allWidgets); // consumed inside buildPagesFontsImages
-
-        $catalogDict = Dictionary::empty()
-            ->withEntry(Name::of('Type'), Name::of('Catalog'))
-            ->withEntry(Name::of('Pages'), $pagesRef)
-            ->withEntry(Name::of('Metadata'), $metadataStreamRef);
-        if ($acroFormRef !== null) {
-            $catalogDict = $catalogDict->withEntry(Name::of('AcroForm'), $acroFormRef);
-        }
-        $catalogDict = $this->withViewerPrefs($catalogDict, $pageRefs);
-
-        $nextObjectNumber = $firstPageObjectNumber + count($pageAndContentObjects);
-        [$catalogDict, $outlineObjects] = $this->withOutlines($catalogDict, $pageRefs, $pageHeightsPt, $nextObjectNumber);
-
-        $afterOutlines = $nextObjectNumber + count($outlineObjects);
-
-        [$catalogDict, $attachmentObjects] = $this->withNamesAndAttachments($catalogDict, $afterOutlines);
-        $afterOutlines += count($attachmentObjects);
-
-        $outputIntentObjects = [];
-        if ($this->pdfALevel !== null) {
-            $profileNumber = $afterOutlines;
-            $intentNumber = $afterOutlines + 1;
-            [$intent, $profile] = (new OutputIntent())->build(
-                intentObjectNumber: $intentNumber,
-                profileObjectNumber: $profileNumber,
-                iccBytes: self::srgbIccProfile($this->pdfALevel->usesV2OutputIntentProfile()),
-            );
-            $outputIntentObjects = [$intent, $profile];
-            $catalogDict = $catalogDict->withEntry(
-                Name::of('OutputIntents'),
-                PdfArray::of(PdfReference::to($intentNumber, 0)),
-            );
-            $afterOutlines += count($outputIntentObjects);
-        }
-
-        [$catalogDict, $structObjects] = $this->withStructTree($catalogDict, $pageRefs, $afterOutlines, $linkAnnotationMap);
-
-        $catalog = IndirectObject::of(1, 0, $catalogDict);
-
-        $pages = IndirectObject::of(
-            2,
-            0,
-            Dictionary::empty()
-                ->withEntry(Name::of('Type'), Name::of('Pages'))
-                ->withEntry(Name::of('Kids'), PdfArray::of(...$pageRefs))
-                ->withEntry(Name::of('Count'), PdfNumber::ofInt(count($this->pages))),
-        );
+        ['catalog' => $catalog, 'pages' => $pages, 'body' => $body] = $this->assembleObjects($omitsInfo ? 4 : 5, $metadataStreamRef);
 
         $xmpXml = (new XmpWriter())->write($effective, $this->pdfALevel, $this->isPdfUA());
         $metadataStream = IndirectObject::of($metadataStreamRef->objectNumber, 0, new MetadataStream($xmpXml));
@@ -1142,7 +1126,7 @@ final class Document
         // PDF/A-4 drops /Info entirely; every other document keeps it at obj 3.
         $info = $omitsInfo ? null : IndirectObject::of(3, 0, $this->buildInfoDictionary($effective));
         $infoObjects = $info !== null ? [$info] : [];
-        $objects = [$catalog, $pages, ...$infoObjects, $metadataStream, ...$pageAndContentObjects, ...$outlineObjects, ...$attachmentObjects, ...$outputIntentObjects, ...$structObjects];
+        $objects = [$catalog, $pages, ...$infoObjects, $metadataStream, ...$body];
 
         return $this->assembleWithTrailer(
             objects: $objects,
@@ -1163,40 +1147,8 @@ final class Document
     private function buildRevisionOne(): array
     {
         $metadata = $this->metadata;
-        $hasMetadata = $metadata !== null;
-        $firstObjectNumber = $hasMetadata ? 5 : 3;
-        $pagesRef = PdfReference::to(2, 0);
-
-        [$pageAndContentObjects, $pageRefs, $pageHeightsPt, $allWidgets, $acroFormRef, $linkAnnotationMap] =
-            $this->buildPagesFontsImages(firstObjectNumber: $firstObjectNumber, pagesRef: $pagesRef);
-        unset($allWidgets);
-
-        $catalogDict = Dictionary::empty()
-            ->withEntry(Name::of('Type'), Name::of('Catalog'))
-            ->withEntry(Name::of('Pages'), $pagesRef);
-        if ($hasMetadata) {
-            $catalogDict = $catalogDict->withEntry(Name::of('Metadata'), PdfReference::to(4, 0));
-        }
-        if ($acroFormRef !== null) {
-            $catalogDict = $catalogDict->withEntry(Name::of('AcroForm'), $acroFormRef);
-        }
-        $catalogDict = $this->withViewerPrefs($catalogDict, $pageRefs);
-        $nextObjectNumber = $firstObjectNumber + count($pageAndContentObjects);
-        [$catalogDict, $outlineObjects] = $this->withOutlines($catalogDict, $pageRefs, $pageHeightsPt, $nextObjectNumber);
-        $nextObjectNumber += count($outlineObjects);
-        [$catalogDict, $attachmentObjects] = $this->withNamesAndAttachments($catalogDict, $nextObjectNumber);
-        $nextObjectNumber += count($attachmentObjects);
-        [$catalogDict, $structObjects] = $this->withStructTree($catalogDict, $pageRefs, $nextObjectNumber, $linkAnnotationMap);
-
-        $catalog = IndirectObject::of(1, 0, $catalogDict);
-        $pages = IndirectObject::of(
-            2,
-            0,
-            Dictionary::empty()
-                ->withEntry(Name::of('Type'), Name::of('Pages'))
-                ->withEntry(Name::of('Kids'), PdfArray::of(...$pageRefs))
-                ->withEntry(Name::of('Count'), PdfNumber::ofInt(count($this->pages))),
-        );
+        ['catalog' => $catalog, 'pages' => $pages, 'body' => $body, 'pageRefs' => $pageRefs, 'acroFormRef' => $acroFormRef]
+            = $metadata !== null ? $this->assembleObjects(5, PdfReference::to(4, 0)) : $this->assembleObjects(3, null);
 
         $objects = [$catalog, $pages];
         $infoRef = null;
@@ -1214,7 +1166,7 @@ final class Document
         } else {
             $documentId = $this->generatedDocumentId ??= md5(random_bytes(16));
         }
-        array_push($objects, ...$pageAndContentObjects, ...$outlineObjects, ...$attachmentObjects, ...$structObjects);
+        array_push($objects, ...$body);
 
         $firstPageNumber = $pageRefs[0]->objectNumber;
         $firstPage = null;
@@ -1299,50 +1251,13 @@ final class Document
             cipher: $cipher,
         );
 
-        $pagesRef = PdfReference::to(2, 0);
         $hasMetadata = $metadata !== null;
-
-        $objects = [];
         $encryptObjectNumber = $hasMetadata ? 5 : 3;
         $metadataObjectNumber = $hasMetadata ? 4 : null;
-        $firstPageObjectNumber = $hasMetadata ? 6 : 4;
 
-        [$pageAndContentObjects, $pageRefs, $pageHeightsPt, $allWidgets, $acroFormRef, $linkAnnotationMap] = $this->buildPagesFontsImages(
-            firstObjectNumber: $firstPageObjectNumber,
-            pagesRef: $pagesRef,
-        );
-        unset($allWidgets); // consumed inside buildPagesFontsImages
-
-        $catalogDict = Dictionary::empty()
-            ->withEntry(Name::of('Type'), Name::of('Catalog'))
-            ->withEntry(Name::of('Pages'), $pagesRef);
-        if ($hasMetadata) {
-            $catalogDict = $catalogDict->withEntry(Name::of('Metadata'), PdfReference::to(4, 0));
-        }
-        if ($acroFormRef !== null) {
-            $catalogDict = $catalogDict->withEntry(Name::of('AcroForm'), $acroFormRef);
-        }
-        $catalogDict = $this->withViewerPrefs($catalogDict, $pageRefs);
-
-        $nextObjectNumber = $firstPageObjectNumber + count($pageAndContentObjects);
-        [$catalogDict, $outlineObjects] = $this->withOutlines($catalogDict, $pageRefs, $pageHeightsPt, $nextObjectNumber);
-        $nextObjectNumber += count($outlineObjects);
-        [$catalogDict, $attachmentObjects] = $this->withNamesAndAttachments($catalogDict, $nextObjectNumber);
-        $nextObjectNumber += count($attachmentObjects);
-        [$catalogDict, $structObjects] = $this->withStructTree($catalogDict, $pageRefs, $nextObjectNumber, $linkAnnotationMap);
-
-        $catalog = IndirectObject::of(1, 0, $catalogDict);
-        $objects[] = $catalog;
-
-        $pages = IndirectObject::of(
-            2,
-            0,
-            Dictionary::empty()
-                ->withEntry(Name::of('Type'), Name::of('Pages'))
-                ->withEntry(Name::of('Kids'), PdfArray::of(...$pageRefs))
-                ->withEntry(Name::of('Count'), PdfNumber::ofInt(count($this->pages))),
-        );
-        $objects[] = $pages;
+        ['catalog' => $catalog, 'pages' => $pages, 'body' => $body]
+            = $this->assembleObjects($encryptObjectNumber + 1, $hasMetadata ? PdfReference::to(4, 0) : null);
+        $objects = [$catalog, $pages];
 
         $infoRef = null;
         $effectiveMetadata = null;
@@ -1367,7 +1282,7 @@ final class Document
         $encryptObject = IndirectObject::of($encryptObjectNumber, 0, $encryptDict);
         $objects[] = $encryptObject;
 
-        $objects = array_merge($objects, $pageAndContentObjects, $outlineObjects, $attachmentObjects, $structObjects);
+        array_push($objects, ...$body);
 
         $documentId = $metadata !== null
             ? ($metadata->documentId ?? $this->deriveDocumentId($effectiveMetadata))
@@ -1482,8 +1397,7 @@ final class Document
      * appends the resulting /Outlines reference to the catalog dict. When no
      * outline was requested (or the root has no children) the catalog dict
      * is returned untouched and the object list is empty - the user pays
-     * nothing for an absent feature. The caller advances its own counter past the
-     * returned objects.
+     * nothing for an absent feature.
      *
      * @param  list<PdfReference> $pageRefs
      * @param  list<float>        $pageHeightsPt
@@ -1512,22 +1426,19 @@ final class Document
      * catalog. When tagging is off the catalog dict is returned untouched and
      * no objects are produced, so the off-path bytes are byte-identical.
      *
-     * The emitter numbers its objects starting at $nextObjectNumber; the caller
-     * must pass the running counter already advanced past every other
-     * dynamically numbered object in that path.
+     * The emitter numbers its objects starting at $firstObjectNumber.
      *
      * @param  list<PdfReference>                                                  $pageRefs
      * @param  \SplObjectStorage<\DragonOfMercy\PhpPdf\Outline\LinkAnnotation, int> $linkAnnotationMap each emitted link annotation to its object number (empty storage when no links)
      * @return array{0: Dictionary, 1: list<IndirectObject>}
      */
-    private function withStructTree(Dictionary $catalogDict, array $pageRefs, int &$nextObjectNumber, \SplObjectStorage $linkAnnotationMap): array
+    private function withStructTree(Dictionary $catalogDict, array $pageRefs, int $firstObjectNumber, \SplObjectStorage $linkAnnotationMap): array
     {
         if (!$this->taggingEnabled || $this->structureTree === null) {
             return [$catalogDict, []];
         }
 
-        $result = (new StructTreeEmitter())->emit($this->structureTree, $pageRefs, $linkAnnotationMap, $nextObjectNumber);
-        $nextObjectNumber += count($result->objects);
+        $result = (new StructTreeEmitter())->emit($this->structureTree, $pageRefs, $linkAnnotationMap, $firstObjectNumber);
 
         $catalogDict = $catalogDict
             ->withEntry(Name::of('StructTreeRoot'), $result->structTreeRootRef)
@@ -1616,19 +1527,18 @@ final class Document
     private static function nameTree(array $entries): Dictionary
     {
         $utf16 = array_any($entries, static fn (array $e): bool => TextString::literalOrUtf16($e['name']) instanceof TextString);
-        $keyFor = static fn (string $name): PdfString|TextString => $utf16 && mb_check_encoding($name, 'UTF-8')
-            ? TextString::of($name)
-            : TextString::literalOrUtf16($name);
-        $storedBytes = static function (string $name) use ($keyFor): string {
-            $key = $keyFor($name);
-            return $key instanceof TextString ? $key->encodedValue() : $key->value();
-        };
-        usort($entries, static fn (array $a, array $b): int => strcmp($storedBytes($a['name']), $storedBytes($b['name'])));
+        $sorted = array_map(static function (array $entry) use ($utf16): array {
+            $key = $utf16 && mb_check_encoding($entry['name'], 'UTF-8')
+                ? TextString::of($entry['name'])
+                : TextString::literalOrUtf16($entry['name']);
+            return [$key, $key instanceof TextString ? $key->encodedValue() : $key->value(), $entry['value']];
+        }, $entries);
+        usort($sorted, static fn (array $a, array $b): int => strcmp($a[1], $b[1]));
 
         $items = [];
-        foreach ($entries as $entry) {
-            $items[] = $keyFor($entry['name']);
-            $items[] = $entry['value'];
+        foreach ($sorted as [$key, , $value]) {
+            $items[] = $key;
+            $items[] = $value;
         }
         return Dictionary::empty()->withEntry(Name::of('Names'), PdfArray::of(...$items));
     }
