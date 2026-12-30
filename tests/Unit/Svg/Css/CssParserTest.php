@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Tests\Unit\Svg\Css;
 
+use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Svg\Css\CssParser;
 use PHPUnit\Framework\TestCase;
 
@@ -97,5 +98,14 @@ final class CssParserTest extends TestCase
     {
         self::assertSame([], CssParser::parse('')->declarationsFor('rect', [], null));
         self::assertSame([], CssParser::parse("   \n\t ")->declarationsFor('rect', [], null));
+    }
+
+    public function testTooManyRulesThrows(): void
+    {
+        self::assertSame(['fill' => 'red'], CssParser::parse(str_repeat('a{fill:red}', 2000))->declarationsFor('a', [], null));
+
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('SVG stylesheet has more than 2000 rules');
+        CssParser::parse(str_repeat('a,b{fill:red}', 1001));
     }
 }

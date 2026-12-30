@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Svg;
 
+use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Font;
 use DragonOfMercy\PhpPdf\Font\Custom\FontResolver;
 use DragonOfMercy\PhpPdf\Font\FontEngine;
@@ -23,9 +24,11 @@ use DragonOfMercy\PhpPdf\Svg\EmbeddedFilter;
 use DragonOfMercy\PhpPdf\Svg\EmbeddedMask;
 use DragonOfMercy\PhpPdf\Svg\FillRule;
 use DragonOfMercy\PhpPdf\Svg\Filter\ColorInterpolation;
+use DragonOfMercy\PhpPdf\Svg\Filter\FeMerge;
 use DragonOfMercy\PhpPdf\Svg\Filter\FilterPipeline;
 use DragonOfMercy\PhpPdf\Svg\Filter\FilterUnits;
 use DragonOfMercy\PhpPdf\Svg\Filter\SubtreeRasterizer;
+use DragonOfMercy\PhpPdf\Svg\Filter\SvgFilter;
 use DragonOfMercy\PhpPdf\Svg\Mask\MaskUnits;
 use DragonOfMercy\PhpPdf\Svg\Marker\MarkerKind;
 use DragonOfMercy\PhpPdf\Svg\Marker\MarkerOrientMode;
@@ -49,7 +52,10 @@ use DragonOfMercy\PhpPdf\Svg\TextPath\PathPolyline;
  */
 final class Renderer
 {
-    private const int MAX_FILTER_SIDE = 2000;
+    private const int MAX_FILTER_SIDE = 800;
+
+    /** Pixels x passes one render may spend on filters, bounding both CPU time and memory. */
+    private const int MAX_FILTER_PIXEL_OPERATIONS = 6_000_000;
 
     private FontRegistry $fontRegistry;
     private MetricsRegistry $metricsRegistry;
@@ -65,6 +71,8 @@ final class Renderer
 
     /** @var list<EmbeddedFilter> rasterized-filter records accumulated during render */
     private array $embeddedFilters = [];
+
+    private int $filterPixelOperations = 0;
 
     /** @var list<Image> embedded rasters from the SvgMetadata being rendered, indexed by SvgImage::$imageIndex */
     private array $embeddedImages = [];
@@ -107,6 +115,7 @@ final class Renderer
         $this->embeddedPatterns = [];
         $this->embeddedMasks = [];
         $this->embeddedFilters = [];
+        $this->filterPixelOperations = 0;
         $this->embeddedImages = $svg->embeddedImages;
         $out = '';
         $registry = new ExtGStateRegistry();
@@ -917,14 +926,15 @@ final class Renderer
             $pxPerUnit = 1.0;
         }
 
+        // Compared as floats: a huge region would overflow the int cast.
+        $longestSide = max(round($regionW * $pxPerUnit), round($regionH * $pxPerUnit));
+        if ($longestSide > self::MAX_FILTER_SIDE) {
+            $pxPerUnit *= self::MAX_FILTER_SIDE / $longestSide;
+        }
         $wPx = max(1, (int) round($regionW * $pxPerUnit));
         $hPx = max(1, (int) round($regionH * $pxPerUnit));
-        if (max($wPx, $hPx) > self::MAX_FILTER_SIDE) {
-            $factor = self::MAX_FILTER_SIDE / max($wPx, $hPx);
-            $pxPerUnit *= $factor;
-            $wPx = max(1, (int) round($regionW * $pxPerUnit));
-            $hPx = max(1, (int) round($regionH * $pxPerUnit));
-        }
+
+        $this->spendFilterBudget($wPx * $hPx, $filter);
 
         // Child-local -> pixel (top-down): p -> (p - regionOrigin) * pxPerUnit.
         // compose(u) applies u first, so translate(-region) runs before scale.
@@ -953,6 +963,25 @@ final class Renderer
         $out .= "Q\n";
         $out .= $this->renderTextOnly($node->child, $registry);
         return $out;
+    }
+
+    /**
+     * Counts one pass for the source raster plus one per primitive (one per
+     * input for feMerge), and throws before any of that work starts.
+     */
+    private function spendFilterBudget(int $pixels, SvgFilter $filter): void
+    {
+        $passes = 1;
+        foreach ($filter->primitives as $primitive) {
+            $passes += $primitive instanceof FeMerge ? max(1, count($primitive->inputs)) : 1;
+        }
+        $this->filterPixelOperations += $pixels * $passes;
+        if ($this->filterPixelOperations > self::MAX_FILTER_PIXEL_OPERATIONS) {
+            throw new PdfException(
+                'SVG filters need ' . $this->filterPixelOperations . ' pixel operations or more, the limit is '
+                . self::MAX_FILTER_PIXEL_OPERATIONS . '; lower the resolution with Document::setSvgFilterResolution()',
+            );
+        }
     }
 
     /**

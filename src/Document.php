@@ -376,7 +376,8 @@ final class Document
     /**
      * Sets the raster resolution (DPI) used when SVG filter subtrees are
      * rasterized into image XObjects. Higher values yield sharper filter
-     * output at the cost of larger PDFs. Initial value is 300.
+     * output at the cost of larger PDFs. Initial value is 300. Each filtered
+     * region is limited to 800 px per side.
      */
     public function setSvgFilterResolution(int $dpi): self
     {

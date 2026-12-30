@@ -84,7 +84,8 @@ final class ImageEmbedder
             if (self::svgHasPatternPaint($meta) || self::svgHasMaskPaint($meta) || self::svgHasFilterPaint($meta)) {
                 // Font context is intentionally omitted: it does not affect the pattern/mask/filter count.
                 // This pre-render must produce the same embeddedPatterns/embeddedMasks/embeddedFilters counts as embedSvg() for object numbering to stay correct.
-                $rendered = (new Renderer())->render($meta);
+                // 1 DPI: filter counts do not depend on the resolution, so skip the rasterization cost.
+                $rendered = (new Renderer(1))->render($meta);
                 $count += count($rendered['embeddedPatterns']);
                 $count += count($rendered['embeddedMasks']);
                 // Each filter raster is a color image XObject plus a DeviceGray SMask.

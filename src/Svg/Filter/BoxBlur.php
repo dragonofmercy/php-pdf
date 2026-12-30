@@ -14,11 +14,14 @@ namespace DragonOfMercy\PhpPdf\Svg\Filter;
  */
 final class BoxBlur
 {
+    private const int MAX_BOX_SIZE = 1_000_000_000;
+
     /**
      * Compute the box size d for a given stdDeviation per the SVG spec formula:
      *   d = floor(stdDeviation * 3 * sqrt(2*pi) / 4 + 0.5)
      *
-     * Returns 0 when stdDeviation <= 0.
+     * Returns 0 when stdDeviation <= 0. Capped at MAX_BOX_SIZE, where the blur
+     * of any buffer is already fully transparent, so the int cast cannot overflow.
      */
     public static function boxSizeFor(float $stdDeviation): int
     {
@@ -26,7 +29,7 @@ final class BoxBlur
             return 0;
         }
 
-        return (int) floor($stdDeviation * (3.0 * sqrt(2.0 * M_PI) / 4.0) + 0.5);
+        return (int) min(floor($stdDeviation * (3.0 * sqrt(2.0 * M_PI) / 4.0) + 0.5), self::MAX_BOX_SIZE);
     }
 
     /**
@@ -183,10 +186,12 @@ final class BoxBlur
         $boxSize = $left + $right + 1;
         $result = [];
 
-        // Seed the running sum: samples from -$left to $right (clamped to [0, n-1])
+        // Seed the running sum: samples from -$left to $right, clamped to [0, n-1]
+        // so the cost does not depend on the box size.
         $sum = 0.0;
-        for ($k = -$left; $k <= $right; $k++) {
-            $sum += ($k >= 0 && $k < $n) ? $data[$k] : 0.0;
+        $last = min($right, $n - 1);
+        for ($k = 0; $k <= $last; $k++) {
+            $sum += $data[$k];
         }
 
         for ($i = 0; $i < $n; $i++) {

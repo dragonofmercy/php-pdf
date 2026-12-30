@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Svg\Css;
 
+use DragonOfMercy\PhpPdf\Exception\PdfException;
+
 /**
  * Parses the concatenated text of one or more <style> elements into a
  * CssStylesheet. Supports flat rule sets with simple + compound selectors
@@ -17,6 +19,9 @@ namespace DragonOfMercy\PhpPdf\Svg\Css;
  */
 final class CssParser
 {
+    /** Every SVG element is matched against every rule. */
+    private const int MAX_RULES = 2000;
+
     public static function parse(string $css): CssStylesheet
     {
         $css = self::stripComments($css);
@@ -61,6 +66,9 @@ final class CssParser
                 $selector = self::parseSelector($rawSelector);
                 if ($selector === null) {
                     continue;
+                }
+                if ($order >= self::MAX_RULES) {
+                    throw new PdfException('SVG stylesheet has more than ' . self::MAX_RULES . ' rules');
                 }
                 $entries[] = [
                     'selector' => $selector,

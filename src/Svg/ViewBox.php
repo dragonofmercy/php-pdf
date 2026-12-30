@@ -8,12 +8,20 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
 
 final readonly class ViewBox
 {
+    /** Keeps the dimensions convertible to int. */
+    private const float MAX_VALUE = 1.0e15;
+
     public function __construct(
         public float $x,
         public float $y,
         public float $width,
         public float $height,
     ) {
+        foreach (['x' => $x, 'y' => $y, 'width' => $width, 'height' => $height] as $name => $value) {
+            if (!is_finite($value) || abs($value) >= self::MAX_VALUE) {
+                throw new PdfException("ViewBox {$name} must be a finite number below " . self::MAX_VALUE . ", got {$value}");
+            }
+        }
         if ($width <= 0.0) {
             throw new PdfException(
                 'ViewBox width must be positive, got ' . self::format($width),

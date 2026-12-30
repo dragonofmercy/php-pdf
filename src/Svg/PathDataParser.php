@@ -21,6 +21,7 @@ use DragonOfMercy\PhpPdf\Svg\PathCommand\QuadraticBezier;
  *
  * The tokenizer treats whitespace and commas as separators between numbers,
  * but lets `-` and `+` act as implicit boundaries (so "10-5" is two tokens).
+ * Arc flags are read as one character, so "a1 1 0 01.5.5" is a complete arc.
  */
 final class PathDataParser
 {
@@ -231,6 +232,8 @@ final class PathDataParser
         $tokens = [];
         $len = strlen($d);
         $i = 0;
+        // Position in the 7 arc arguments, null outside an arc command.
+        $arcArg = null;
         while ($i < $len) {
             $ch = $d[$i];
             if ($ch === ' ' || $ch === "\t" || $ch === "\n" || $ch === "\r" || $ch === ',') {
@@ -241,12 +244,24 @@ final class PathDataParser
             if (preg_match(self::COMMAND_RX, $d, $m, 0, $i) === 1) {
                 $tokens[] = $m[0];
                 $i += strlen($m[0]);
+                $arcArg = $m[0] === 'A' || $m[0] === 'a' ? 0 : null;
+                continue;
+            }
+
+            // Arc flags are a single character and may be glued to the next number.
+            if (($arcArg === 3 || $arcArg === 4) && ($ch === '0' || $ch === '1')) {
+                $tokens[] = (float) $ch;
+                $i++;
+                $arcArg++;
                 continue;
             }
 
             if (preg_match(self::NUMBER_RX, $d, $m, 0, $i) === 1) {
                 $tokens[] = (float) $m[0];
                 $i += strlen($m[0]);
+                if ($arcArg !== null) {
+                    $arcArg = ($arcArg + 1) % 7;
+                }
                 continue;
             }
 

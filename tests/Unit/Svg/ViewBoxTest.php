@@ -6,6 +6,7 @@ namespace DragonOfMercy\PhpPdf\Tests\Unit\Svg;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Svg\ViewBox;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ViewBoxTest extends TestCase
@@ -77,5 +78,23 @@ final class ViewBoxTest extends TestCase
         $this->expectException(PdfException::class);
         $this->expectExceptionMessage("Invalid viewBox: 'a b c d'");
         ViewBox::parse('a b c d');
+    }
+
+    #[DataProvider('unusableViewBoxes')]
+    public function testParseRejectsNonFiniteOrOversizedValues(string $viewBox, string $message): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage($message);
+        ViewBox::parse($viewBox);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function unusableViewBoxes(): iterable
+    {
+        yield 'infinite x' => ['1e999 0 1 1', 'ViewBox x must be a finite number below 1.0E+15, got INF'];
+        yield 'infinite y' => ['0 -1e999 1 1', 'ViewBox y must be a finite number below 1.0E+15, got -INF'];
+        yield 'infinite width' => ['0 0 1e999 1e999', 'ViewBox width must be a finite number below 1.0E+15, got INF'];
+        yield 'infinite height' => ['0 0 1 1e999', 'ViewBox height must be a finite number below 1.0E+15, got INF'];
+        yield 'width beyond the integer range' => ['0 0 1e300 1e300', 'ViewBox width must be a finite number below 1.0E+15, got 1.0E+300'];
     }
 }

@@ -12,6 +12,7 @@ use DragonOfMercy\PhpPdf\Svg\PathCommand\LineTo;
 use DragonOfMercy\PhpPdf\Svg\PathCommand\MoveTo;
 use DragonOfMercy\PhpPdf\Svg\PathCommand\QuadraticBezier;
 use DragonOfMercy\PhpPdf\Svg\PathDataParser;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class PathDataParserTest extends TestCase
@@ -251,5 +252,24 @@ final class PathDataParserTest extends TestCase
         $this->expectException(PdfException::class);
         $this->expectExceptionMessage('Path command C expects 6 numbers, got 5');
         PathDataParser::parse('M 0 0 C 1 0 2 1 3');
+    }
+
+    /**
+     * Arc flags are single characters, so minifiers glue them to the next number.
+     */
+    #[DataProvider('compactArcs')]
+    public function testCompactArcFlagsParseLikeSpacedOnes(string $compact, string $spaced): void
+    {
+        self::assertEquals(PathDataParser::parse($spaced), PathDataParser::parse($compact));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function compactArcs(): iterable
+    {
+        yield 'second flag glued' => ['M10 10a1 1 0 01.5.5', 'M 10 10 a 1 1 0 0 1 0.5 0.5'];
+        yield 'both flags glued' => ['M0 0a5 5 0 1010 0', 'M 0 0 a 5 5 0 1 0 10 0'];
+        yield 'negative end point' => ['M0 0A5 5 0 11-3-4', 'M 0 0 A 5 5 0 1 1 -3 -4'];
+        yield 'implicit second arc' => ['M0 0a1 1 0 012 2 1 1 0 102 2', 'M 0 0 a 1 1 0 0 1 2 2 a 1 1 0 1 0 2 2'];
+        yield 'number after another command' => ['M0 0a1 1 0 012 2l1 1 0 10', 'M 0 0 a 1 1 0 0 1 2 2 l 1 1 l 0 10'];
     }
 }

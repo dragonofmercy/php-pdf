@@ -15,10 +15,20 @@ namespace DragonOfMercy\PhpPdf\Svg\Css;
  */
 final readonly class CssStylesheet
 {
+    /** @var list<Entry> in cascade order: specificity, then source order */
+    private array $entries;
+
     /**
      * @param list<Entry> $entries
      */
-    public function __construct(private array $entries) {}
+    public function __construct(array $entries)
+    {
+        usort($entries, static function (array $a, array $b): int {
+            $cmp = $a['selector']->specificity() <=> $b['selector']->specificity();
+            return $cmp !== 0 ? $cmp : $a['order'] <=> $b['order'];
+        });
+        $this->entries = $entries;
+    }
 
     public static function empty(): self
     {
@@ -31,23 +41,11 @@ final readonly class CssStylesheet
      */
     public function declarationsFor(string $tag, array $classes, ?string $id): array
     {
-        $matched = [];
-        foreach ($this->entries as $entry) {
-            if ($entry['selector']->matches($tag, $classes, $id)) {
-                $matched[] = $entry;
-            }
-        }
-        if ($matched === []) {
-            return [];
-        }
-
-        usort($matched, static function (array $a, array $b): int {
-            $cmp = $a['selector']->specificity() <=> $b['selector']->specificity();
-            return $cmp !== 0 ? $cmp : $a['order'] <=> $b['order'];
-        });
-
         $out = [];
-        foreach ($matched as $entry) {
+        foreach ($this->entries as $entry) {
+            if (!$entry['selector']->matches($tag, $classes, $id)) {
+                continue;
+            }
             foreach ($entry['declarations'] as $property => $value) {
                 $out[$property] = $value;
             }
