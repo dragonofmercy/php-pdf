@@ -44,8 +44,9 @@ final class FieldFlattener
     /**
      * @param list<FlattenTarget> $targets
      * @param callable(): int $allocate
+     * @param array<int, IndirectObject> $latest objects already re-emitted in this revision, by object number
      */
-    public function flatten(array $targets, callable $allocate): FlattenResult
+    public function flatten(array $targets, callable $allocate, array $latest = []): FlattenResult
     {
         /** @var list<int> $removedFieldObjectNumbers */
         $removedFieldObjectNumbers = [];
@@ -83,7 +84,7 @@ final class FieldFlattener
             }
         }
 
-        $pageObjects = $this->rewritePages($flattenedWidgets, $burns, $allocate, $extraObjects);
+        $pageObjects = $this->rewritePages($flattenedWidgets, $burns, $allocate, $extraObjects, $latest);
 
         return new FlattenResult([...$pageObjects, ...$extraObjects], $removedFieldObjectNumbers);
     }
@@ -255,15 +256,18 @@ final class FieldFlattener
      * @param array<int, array{ref: PdfReference, cm: list<float>}> $burns
      * @param callable(): int $allocate
      * @param list<IndirectObject> $extraObjects burned content streams are appended here
+     * @param array<int, IndirectObject> $latest
      * @return list<IndirectObject>
      */
-    private function rewritePages(array $flattenedWidgets, array $burns, callable $allocate, array &$extraObjects): array
+    private function rewritePages(array $flattenedWidgets, array $burns, callable $allocate, array &$extraObjects, array $latest): array
     {
         $pages = [];
         $pageCount = $this->reader->pageCount();
         for ($i = 1; $i <= $pageCount; $i++) {
             $readPage = $this->reader->page($i);
-            $annots = $this->resolveEntry($readPage->dict, 'Annots');
+            // Page operations may have rewritten this page already: build on that version.
+            $pageDict = ($latest[$readPage->objectNumber ?? 0] ?? null)?->dictionaryPayload() ?? $readPage->dict;
+            $annots = $this->resolveEntry($pageDict, 'Annots');
             if (!$annots instanceof PdfArray) {
                 continue;
             }
@@ -288,7 +292,7 @@ final class FieldFlattener
             }
             $pages[] = $this->rewriteOnePage(
                 $readPage->objectNumber,
-                $readPage->dict,
+                $pageDict,
                 $readPage->resources,
                 $readPage->contents,
                 $keptAnnots,

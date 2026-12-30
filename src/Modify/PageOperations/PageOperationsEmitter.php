@@ -75,6 +75,7 @@ final readonly class PageOperationsEmitter
         /** @var list<PageRecord> $finalRecords */
         $finalRecords = array_map(static fn (int $n): PageRecord => $recordByObj[$n], $finalObjNums);
 
+        /** @var array<int, IndirectObject> $objects keyed by object number, so each object is written once */
         $objects = [];
 
         $appendedRefs = [];
@@ -87,27 +88,27 @@ final readonly class PageOperationsEmitter
                 $appendedObjNums[$ref->objectNumber] = true;
             }
             foreach ($build['objects'] as $object) {
-                $objects[] = $this->withRotateZeroOnPages($object, $appendedObjNums);
+                $objects[$object->objectNumber] = $this->withRotateZeroOnPages($object, $appendedObjNums);
             }
             $nextNumber = $allocator->peek();
         }
 
         foreach ((new PageTreeRewriter())->rewrite($this->reader, $pagesRootRef, $finalRecords, $appendedRefs) as $o) {
-            $objects[] = $o;
+            $objects[$o->objectNumber] = $o;
         }
 
         $outlineResult = (new OutlinePruner())->prune($this->reader, $deleted);
         foreach ($outlineResult->objects as $o) {
-            $objects[] = $o;
+            $objects[$o->objectNumber] = $o;
         }
         foreach ((new NamedDestinationPruner())->prune($this->reader, $deleted) as $o) {
-            $objects[] = $o;
+            $objects[$o->objectNumber] = $o;
         }
-        foreach ((new LinkAnnotationPruner())->prune($this->reader, $finalObjNums, $deleted) as $o) {
-            $objects[] = $o;
+        foreach ((new LinkAnnotationPruner())->prune($this->reader, $finalObjNums, $deleted, $objects) as $o) {
+            $objects[$o->objectNumber] = $o;
         }
 
-        return ['objects' => $objects, 'outlinesEmptied' => $outlineResult->outlinesEmptied, 'nextNumber' => $nextNumber];
+        return ['objects' => array_values($objects), 'outlinesEmptied' => $outlineResult->outlinesEmptied, 'nextNumber' => $nextNumber];
     }
 
     /** @param array<int, true> $pageObjectNumbers */

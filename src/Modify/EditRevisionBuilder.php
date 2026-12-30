@@ -650,11 +650,16 @@ final class EditRevisionBuilder
         };
 
         $applier = new FieldValueApplier($this->reader, $this->metricsRegistry);
-        $result = (new FieldFlattener($this->reader, $applier))->flatten($targets, $allocate);
+        $latest = [];
+        foreach ($newObjects as $obj) {
+            $latest[$obj->objectNumber] = $obj;
+        }
+        $result = (new FieldFlattener($this->reader, $applier))->flatten($targets, $allocate, $latest);
 
         foreach ($result->objects as $obj) {
-            $newObjects[] = $obj;
+            $latest[$obj->objectNumber] = $obj;
         }
+        $newObjects = array_values($latest);
 
         $this->rewriteAcroFormFields($newObjects, $result->removedFieldObjectNumbers);
 

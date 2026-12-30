@@ -24,9 +24,10 @@ final readonly class LinkAnnotationPruner
     /**
      * @param list<int> $survivingPageObjects page object numbers kept in the document
      * @param list<int> $deletedPageObjects page object numbers being deleted
+     * @param array<int, IndirectObject> $latest objects already re-emitted in this revision, by object number
      * @return list<IndirectObject>
      */
-    public function prune(PdfReader $reader, array $survivingPageObjects, array $deletedPageObjects): array
+    public function prune(PdfReader $reader, array $survivingPageObjects, array $deletedPageObjects, array $latest = []): array
     {
         if ($deletedPageObjects === []) {
             return [];
@@ -35,7 +36,7 @@ final readonly class LinkAnnotationPruner
         $objects = [];
 
         foreach ($survivingPageObjects as $pageNum) {
-            $page = $reader->object($pageNum);
+            $page = isset($latest[$pageNum]) ? $latest[$pageNum]->payload() : $reader->object($pageNum);
             if (!$page instanceof Dictionary) {
                 continue;
             }

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Tests\Golden;
 
+use Closure;
 use DragonOfMercy\PhpPdf\Document;
+use DragonOfMercy\PhpPdf\Form\SignatureField;
 use DragonOfMercy\PhpPdf\Modify\PageOperations\DestinationTarget;
 use DragonOfMercy\PhpPdf\Outline\Destination;
 use DragonOfMercy\PhpPdf\Outline\Link;
@@ -18,6 +20,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNull;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class PageOperationsTest extends TestCase
@@ -96,6 +99,79 @@ final class PageOperationsTest extends TestCase
         } finally {
             @unlink($tmp);
         }
+    }
+
+    /** @param Closure(PdfEditor): PdfEditor $edit */
+    #[DataProvider('editsOfANestedPage')]
+    public function testNestedPageKeepsEveryEditOfTheSameOperation(Closure $edit, string $annots, bool $flattened): void
+    {
+        $source = self::nestedPageTreeSource();
+        $out = $edit(PdfEditor::fromBytes($source))->output();
+
+        self::assertSame(1, substr_count(substr($out, strlen($source)), "\n3 0 obj\n"), 'page 1 must be written once');
+        $page = PdfReader::fromBytes($out)->page(1);
+        self::assertSame(3, $page->objectNumber);
+        self::assertSame('2 0 R', $page->dict->get(Name::of('Parent'))?->toBytes());
+        self::assertSame([0.0, 0.0, 300.0, 400.0], $page->mediaBox);
+        self::assertSame('<< /F1 9 0 R >>', $page->resources?->get(Name::of('Font'))?->toBytes());
+        self::assertSame($flattened, $page->resources->get(Name::of('XObject')) !== null);
+        self::assertSame($annots, $page->dict->get(Name::of('Annots'))?->toBytes());
+
+        $tmp = tempnam(sys_get_temp_dir(), 'phppdf_pageops_');
+        self::assertIsString($tmp);
+        try {
+            file_put_contents($tmp, $out);
+            Qpdf::assertCheck($tmp);
+        } finally {
+            @unlink($tmp);
+        }
+    }
+
+    /** @return iterable<string, array{Closure(PdfEditor): PdfEditor, string, bool}> */
+    public static function editsOfANestedPage(): iterable
+    {
+        $field = SignatureField::invisible('Client');
+        yield 'delete' => [static fn (PdfEditor $e): PdfEditor => $e->deletePages(2), '[8 0 R]', false];
+        yield 'flatten and delete' => [static fn (PdfEditor $e): PdfEditor => $e->flattenFields()->deletePages(2), '[]', true];
+        yield 'fill, delete and add a signature field' => [
+            static fn (PdfEditor $e): PdfEditor => $e->setField('name', 'Alice')->deletePages(2)->addSignatureField(1, $field),
+            '[8 0 R 13 0 R]',
+            false,
+        ];
+        yield 'flatten, delete and add a signature field' => [
+            static fn (PdfEditor $e): PdfEditor => $e->flattenFields()->deletePages(2)->addSignatureField(1, $field),
+            '[14 0 R]',
+            true,
+        ];
+    }
+
+    /**
+     * Two pages below an intermediate /Pages node that holds their MediaBox and
+     * Resources. Page 1 has a link to page 2 and a text field.
+     */
+    private static function nestedPageTreeSource(): string
+    {
+        $objects = [
+            1 => '<< /Type /Catalog /Pages 2 0 R /AcroForm 4 0 R >>',
+            2 => '<< /Type /Pages /Kids [5 0 R] /Count 2 >>',
+            3 => '<< /Type /Page /Parent 5 0 R /Annots [7 0 R 8 0 R] >>',
+            4 => '<< /Fields [8 0 R] /DA (/Helv 10 Tf 0 g) /DR << /Font << /Helv 9 0 R >> >> >>',
+            5 => '<< /Type /Pages /Parent 2 0 R /Kids [3 0 R 6 0 R] /Count 2 /MediaBox [0 0 300 400] /Resources << /Font << /F1 9 0 R >> >> >>',
+            6 => '<< /Type /Page /Parent 5 0 R >>',
+            7 => '<< /Type /Annot /Subtype /Link /Rect [10 10 50 30] /Dest [6 0 R /Fit] >>',
+            8 => '<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [10 300 110 320] /AP << /N 10 0 R >> >>',
+            9 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+            10 => "<< /Type /XObject /Subtype /Form /BBox [0 0 100 20] /Length 3 >>\nstream\n0 g\nendstream",
+        ];
+        $bytes = "%PDF-1.7\n";
+        $xref = "0000000000 65535 f \n";
+        foreach ($objects as $number => $body) {
+            $xref .= sprintf("%010d 00000 n \n", strlen($bytes));
+            $bytes .= "{$number} 0 obj\n{$body}\nendobj\n";
+        }
+        $startxref = strlen($bytes);
+
+        return $bytes . "xref\n0 11\n{$xref}trailer\n<< /Size 11 /Root 1 0 R >>\nstartxref\n{$startxref}\n%%EOF\n";
     }
 
     private function anyDestinationTargets(PdfReader $reader, int $pageObj): bool
