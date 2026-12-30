@@ -9,6 +9,7 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Form\Fill\FormFieldType;
 use DragonOfMercy\PhpPdf\Form\SignatureField;
 use DragonOfMercy\PhpPdf\Form\TextField;
+use DragonOfMercy\PhpPdf\Outline\Destination;
 use DragonOfMercy\PhpPdf\PdfEditor;
 use DragonOfMercy\PhpPdf\Reader\PdfReader;
 use DragonOfMercy\PhpPdf\Signature\SigningCertificate;
@@ -163,6 +164,36 @@ final class PdfEditorSignatureFieldTest extends TestCase
         self::assertSame(['Client' => FormFieldType::Signature], self::fieldTypes($out));
         $reader = PdfReader::fromBytes($out);
         self::assertCount(1, self::elements($reader, $reader->page(1)->dict->get(Name::of('Annots'))));
+    }
+
+    public function testSurvivesFillingOneFieldAndFlatteningAnother(): void
+    {
+        $doc = new Document(Unit::PT);
+        $page = $doc->addPage();
+        $page->field(new TextField(20.0, 20.0, 80.0, 20.0, name: 'a'));
+        $page->field(new TextField(20.0, 50.0, 80.0, 20.0, name: 'b'));
+        $out = PdfEditor::fromBytes($doc->output())
+            ->setField('a', 'Alice')
+            ->flattenFields(['b'])
+            ->addSignatureField(1, SignatureField::invisible('Client'))
+            ->output();
+
+        self::assertSame(['a' => FormFieldType::Text, 'Client' => FormFieldType::Signature], self::fieldTypes($out));
+    }
+
+    public function testSurvivesFlatteningAFormWhoseCatalogWasAlreadyRewritten(): void
+    {
+        $doc = new Document(Unit::PT);
+        $doc->addPage()->field(new TextField(20.0, 20.0, 80.0, 20.0, name: 'a'));
+        $doc->addPage();
+        $doc->outline()->add('Page 2', Destination::page(1));
+        $out = PdfEditor::fromBytes($doc->output())
+            ->deletePages(2)
+            ->flattenFields()
+            ->addSignatureField(1, SignatureField::invisible('Client'))
+            ->output();
+
+        self::assertSame(['Client' => FormFieldType::Signature], self::fieldTypes($out));
     }
 
     public function testSigningAnotherFieldInTheSameOperationKeepsTheNewField(): void

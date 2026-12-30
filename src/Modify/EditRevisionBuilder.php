@@ -862,18 +862,16 @@ final class EditRevisionBuilder
     }
 
     /**
-     * Replaces the object with the same number in $newObjects, or appends it.
+     * Appends the object to $newObjects, dropping every earlier version of it.
      *
      * @param list<IndirectObject> $newObjects
      */
     private static function putObject(array &$newObjects, IndirectObject $object): void
     {
-        foreach ($newObjects as $i => $existing) {
-            if ($existing->objectNumber === $object->objectNumber) {
-                $newObjects[$i] = $object;
-                return;
-            }
-        }
+        $newObjects = array_values(array_filter(
+            $newObjects,
+            static fn (IndirectObject $o): bool => $o->objectNumber !== $object->objectNumber,
+        ));
         $newObjects[] = $object;
     }
 

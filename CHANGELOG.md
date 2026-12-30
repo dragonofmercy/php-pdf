@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PdfEditor::flattenFields()` now draws the text at the right size in each box when a field appears several times.
 - Accented and Unicode field names, values and options are now read correctly from PDFs that store them as plain strings.
 - `PdfEditor::deletePages()` and `reorderPages()` could leave a page without its size, fonts and images in PDFs that group their pages, when the page linked to a deleted page or was also flattened with `flattenFields()`. Links to deleted pages also came back after flattening. Both are fixed.
+- `PdfEditor::addSignatureField()` could silently add nothing when used together with `flattenFields()` and another change (a filled field, new metadata or a deleted page). The field is now always added.
 
 ## [1.15.0] - 2026-12-29
 
