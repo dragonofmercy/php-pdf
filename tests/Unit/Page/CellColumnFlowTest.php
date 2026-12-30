@@ -39,6 +39,26 @@ final class CellColumnFlowTest extends TestCase
         self::assertSame(1, $doc->pageCount());
     }
 
+    public function testOversizedCellAtColumnTopStaysThereWithAutoPageBreakOn(): void
+    {
+        $doc = new Document(Unit::PT);
+        $doc->setAutoPageBreak(true);
+        $doc->setMargins(0.0);
+        $page = $doc->addPage([200.0, 60.0]);
+        $page->setFont(Font::helvetica(), 12.0);
+
+        $lefts = [];
+        $page->columns(2, gap: 20.0, render: function (Page $p) use (&$lefts): void {
+            foreach ([100.0, 20.0] as $h) {
+                $r = $p->cell(text: 'X', h: $h, ln: NextPosition::BELOW);
+                $lefts[] = $r->x - $r->effectiveWidth;
+            }
+        });
+
+        self::assertSame(1, $doc->pageCount());
+        self::assertEqualsWithDelta([0.0, 110.0], $lefts, 0.01);
+    }
+
     public function testCellUsesColumnWidthForWrapping(): void
     {
         $doc = new Document(Unit::PT);

@@ -83,14 +83,11 @@ final class TableRenderer
         $rowCount = 0;
         $pageCount = 1;
 
-        // Where the first row of a new page starts. A row already at or above it
-        // gains nothing from a break, even when it is taller than the page.
-        $newPageRowYPt = $page->toPt(($page->document()?->margins() ?? $page->margins())->top);
-
+        $repeatedHeaderPt = 0.0;
         if ($hasHeader) {
             $y = $this->drawHeaderRow($page, $startXPt, $y, $widthsPt, $rowPaddingPt, $baseFont, $baseSize, $fontState);
             if ($this->style->repeatHeader) {
-                $newPageRowYPt += $y - $startYPt;
+                $repeatedHeaderPt = $y - $startYPt;
             }
         }
 
@@ -99,12 +96,12 @@ final class TableRenderer
             $rowHeightPt = $this->measureRowHeightPt($page, $row, $widthsPt, $rowPaddingPt, $baseFont, $baseSize, $fontState);
 
             $bottomLimitPt = $page->pageHeight - $page->toPt($page->margins()->bottom);
-            if ($this->paginates($page)
-                && ($y + $rowHeightPt) > $bottomLimitPt + Page::OVERFLOW_EPSILON_PT
-                && $y > $newPageRowYPt + Page::OVERFLOW_EPSILON_PT
-            ) {
+            if ($this->paginates($page) && ($y + $rowHeightPt) > $bottomLimitPt + Page::OVERFLOW_EPSILON_PT) {
                 $document = $page->document();
-                if ($document !== null) {
+                // Break only when a new page gives the row more room than it has here.
+                if ($document !== null
+                    && $document->nextPageDrawableHeightPt() - $repeatedHeaderPt > $bottomLimitPt - $y + Page::OVERFLOW_EPSILON_PT
+                ) {
                     $page = $document->addPage();
                     $page->restoreFontState($fontState);
                     $y = $page->toPt($page->margins()->top);

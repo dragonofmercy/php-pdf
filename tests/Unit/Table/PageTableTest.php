@@ -5,6 +5,7 @@ namespace DragonOfMercy\PhpPdf\Tests\Unit\Table;
 use DragonOfMercy\PhpPdf\Document;
 use DragonOfMercy\PhpPdf\Font;
 use DragonOfMercy\PhpPdf\NextPosition;
+use DragonOfMercy\PhpPdf\PageMargins;
 use DragonOfMercy\PhpPdf\TextAlign;
 use DragonOfMercy\PhpPdf\VerticalAlign;
 use DragonOfMercy\PhpPdf\Table\Cell;
@@ -125,6 +126,36 @@ final class PageTableTest extends TestCase
         yield 'under a header that is not repeated' => ['K', false, 0.0, 2];
         yield 'lower on the page' => [null, true, 30.0, 2];
         yield 'lower on the page with a repeated header' => ['K', true, 30.0, 2];
+    }
+
+    public function testRowTooTallForAnAppendedSmallPageMovesToAFullSizePage(): void
+    {
+        $source = new Document();
+        $source->addPage([80, 60]);
+        $doc = (new Document())->setAutoPageBreak(true);
+        $doc->appendPdf($doc->importPdfBytes($source->output()));
+        $page = $doc->getCurrentPage()->setFont(Font::helvetica(), 11.0);
+
+        $result = $page->table(
+            columns: [Column::of('k', 'K')->fill()],
+            rows: [['k' => str_repeat("line\n", 12)]],
+            style: TableStyle::default()->withRepeatHeader(true),
+        );
+
+        self::assertSame(2, $result->pageCount);
+        self::assertSame(2, $doc->pageCount());
+    }
+
+    public function testRowAtPageTopBreaksWhenTheBottomMarginWasLoweredSince(): void
+    {
+        $doc = (new Document())->setAutoPageBreak(true);
+        $doc->setMargins(PageMargins::sides(top: 10.0, right: 10.0, bottom: 250.0, left: 10.0));
+        $page = $doc->addPage()->setFont(Font::helvetica(), 11.0);
+        $doc->setMargins(10.0);
+
+        $result = $page->table(columns: [Column::of('k')->fill()], rows: [['k' => str_repeat("line\n", 12)]]);
+
+        self::assertSame(2, $result->pageCount);
     }
 
     public function testImageCellDoesNotThrow(): void

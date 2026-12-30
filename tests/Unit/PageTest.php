@@ -1322,6 +1322,38 @@ final class PageTest extends TestCase
         self::assertSame(2, $next->page->pageNumber());
     }
 
+    public function testCellTooTallForAnAppendedSmallPageMovesToAFullSizePage(): void
+    {
+        $doc = self::documentEndingOnAnAppendedSmallPage();
+        $small = $doc->getCurrentPage()->setFont(Font::helvetica(), 12);
+
+        $result = $small->cell(w: 50, h: 100, text: 'x');
+
+        self::assertSame(2, $doc->pageCount());
+        self::assertNotSame($small, $result->page);
+        self::assertEqualsWithDelta(297.0, $result->page->getPageHeight(), 0.01);
+    }
+
+    public function testMarkdownCellTooTallForAnAppendedSmallPageMovesToAFullSizePage(): void
+    {
+        $doc = self::documentEndingOnAnAppendedSmallPage();
+        $small = $doc->getCurrentPage()->setFont(Font::helvetica(), 12);
+
+        $result = $small->cell(w: 50, h: 100, text: 'x', markdown: true);
+
+        self::assertSame(2, $doc->pageCount());
+        self::assertNotSame($small, $result->page);
+    }
+
+    private static function documentEndingOnAnAppendedSmallPage(): Document
+    {
+        $source = new Document();
+        $source->addPage([80, 60]);
+        $doc = (new Document())->setAutoPageBreak(true);
+
+        return $doc->appendPdf($doc->importPdfBytes($source->output()));
+    }
+
     public function testResolveDefaultBorderWidthPtFallsBackToDocumentMm(): void
     {
         $doc = new Document(Unit::MM);

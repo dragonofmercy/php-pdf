@@ -1159,9 +1159,7 @@ final class Page
             return null;
         }
 
-        // Already at the top of the page: a new page gives no more room and
-        // would only leave this one blank.
-        if ($resolvedYPt <= $this->toPt($this->document->margins()->top) + self::OVERFLOW_EPSILON_PT) {
+        if (!$this->newPageGivesMoreRoom($this->document, $bottomLimitPt - $resolvedYPt)) {
             return null;
         }
 
@@ -1898,6 +1896,15 @@ final class Page
     }
 
     /**
+     * Whether a new page has more height than the $roomPt left here. When it has
+     * not (an oversized cell at the page top), a break would only leave a blank page.
+     */
+    private function newPageGivesMoreRoom(Document $document, float $roomPt): bool
+    {
+        return $document->nextPageDrawableHeightPt() > $roomPt + self::OVERFLOW_EPSILON_PT;
+    }
+
+    /**
      * When auto-page-break is active and this cell would overflow the bottom
      * margin, creates a new page and renders the cell there, returning its
      * result. Returns null when no break is needed (caller renders normally).
@@ -1952,9 +1959,7 @@ final class Page
             return null;
         }
 
-        // Already at the top of the page: a new page gives no more room and
-        // would only leave this one blank.
-        if ($resolvedYPt <= $this->toPt($this->document->margins()->top) + self::OVERFLOW_EPSILON_PT) {
+        if (!$this->newPageGivesMoreRoom($this->document, $bottomLimitPt - $resolvedYPt)) {
             return null;
         }
 

@@ -809,13 +809,25 @@ final class Document
             $this->lastOrientation = $orientation;
         }
 
-        [$widthPoints, $heightPoints] = PageSizeResolver::toPoints(
+        [$widthPoints, $heightPoints] = $this->nextPageSizePt();
+        return $this->createPage($widthPoints, $heightPoints);
+    }
+
+    /** @return array{float, float} */
+    private function nextPageSizePt(): array
+    {
+        return PageSizeResolver::toPoints(
             $this->lastCustom,
             $this->lastFormat,
             $this->lastOrientation,
             $this->unit,
         );
-        return $this->createPage($widthPoints, $heightPoints);
+    }
+
+    /** @internal Height between the margins of the page an argument-less addPage() would create now. */
+    public function nextPageDrawableHeightPt(): float
+    {
+        return $this->nextPageSizePt()[1] - $this->unit->toPoints($this->margins->top + $this->margins->bottom);
     }
 
     private function createPage(float $widthPoints, float $heightPoints, ?ImportedPageTemplate $background = null): Page
