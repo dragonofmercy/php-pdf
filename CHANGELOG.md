@@ -13,7 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - SVG filters (blur, drop shadow) are now rasterized at 150 dpi instead of 300, which is about 4x faster and takes about 3x less memory. Call `setSvgFilterResolution(300)` on `Document` or `PdfEditor` to get the previous resolution. Pages appended with `PdfEditor` follow the same default.
-- Shapes inside SVG filters are drawn faster: a drop shadow on a 288 x 288 element takes about 25% less time, with the same pixels.
 - The `dom`, `libxml` and `ctype` PHP extensions are now declared as required in `composer.json`.
 
 ### Fixed
@@ -49,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An SVG path with a number right after `Z` (`M0 0Z5`) ran until the memory was exhausted. It now throws a `PdfException`.
 - A small SVG with filters could take minutes to render or exhaust the memory. Filters that need too much work now throw a `PdfException`; lowering `setSvgFilterResolution()` makes them fit.
 - SVG filters estimated not to fit in `memory_limit` now throw a `PdfException` before drawing.
-- The time of an SVG blur no longer grows with the blur radius, and SVG files with filters render about twice as fast.
+- The time of an SVG blur no longer grows with the blur radius, and a drop shadow renders about 1.7x faster at the same resolution.
 - SVG stylesheets with more than 2000 selectors now throw a `PdfException` instead of taking very long.
 - An SVG `viewBox` with infinite or absurdly large values now throws a `PdfException` instead of a `DivisionByZeroError`.
 - PNG and JPEG images with a zero width or height now throw a `PdfException` instead of a `DivisionByZeroError`.
