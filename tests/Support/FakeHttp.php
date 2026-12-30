@@ -14,6 +14,12 @@ namespace DragonOfMercy\PhpPdf\Tests\Support {
         /** @var array{body: string, statusLine: string}|null */
         public static ?array $response = null;
 
+        /** @var array<string, string> Location header of the URLs that redirect */
+        public static array $redirects = [];
+
+        /** @var list<string> faked requests */
+        public static array $urls = [];
+
         /** @var array<mixed> stream context options of the last faked request */
         public static array $options = [];
 
@@ -24,13 +30,18 @@ namespace DragonOfMercy\PhpPdf\Tests\Support {
                 return \file_get_contents($url, $include, $context);
             }
             self::$options = $context === null ? [] : stream_context_get_options($context);
-            return self::$response['body'];
+            self::$urls[] = $url;
+            return isset(self::$redirects[$url]) ? '' : self::$response['body'];
         }
 
         /** @return list<string>|null */
         public static function headers(): ?array
         {
-            return self::$response === null ? \http_get_last_response_headers() : [self::$response['statusLine']];
+            if (self::$response === null) {
+                return \http_get_last_response_headers();
+            }
+            $location = self::$redirects[self::$urls[count(self::$urls) - 1] ?? ''] ?? null;
+            return $location === null ? [self::$response['statusLine']] : ['HTTP/1.1 302 Found', "location: {$location}"];
         }
     }
 }

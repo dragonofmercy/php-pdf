@@ -16,6 +16,8 @@ final class HttpCrlValidationDataSourceTest extends TestCase
     protected function tearDown(): void
     {
         FakeHttp::$response = null;
+        FakeHttp::$redirects = [];
+        FakeHttp::$urls = [];
     }
 
     public function testFetchesFirstHttpUrlAndIgnoresOtherSchemes(): void
@@ -79,7 +81,7 @@ final class HttpCrlValidationDataSourceTest extends TestCase
         $source->collect([$pki['leafPem'], $pki['rootPem']]);
     }
 
-    public function testDefaultFetchDoesNotFollowRedirects(): void
+    public function testDefaultFetchLeavesRedirectsToTheClass(): void
     {
         $pki = $this->pki();
         FakeHttp::$response = ['body' => $pki['crlDer'], 'statusLine' => 'HTTP/1.1 200 OK'];
@@ -90,7 +92,53 @@ final class HttpCrlValidationDataSourceTest extends TestCase
         self::assertSame(['http' => ['timeout' => 10, 'follow_location' => 0]], FakeHttp::$options);
     }
 
-    public function testDefaultFetchRejectsRedirectAnswer(): void
+    /** @return iterable<string, array{string, string}> */
+    public static function followedRedirects(): iterable
+    {
+        yield 'absolute' => ['https://cdn.example.com/x.crl', 'https://cdn.example.com/x.crl'];
+        yield 'other host, same scheme' => ['//cdn.example.com/x.crl', 'http://cdn.example.com/x.crl'];
+        yield 'absolute path' => ['/new/x.crl', 'http://crl.example.com/new/x.crl'];
+        yield 'relative path' => ['x.crl', 'http://crl.example.com/x.crl'];
+    }
+
+    #[DataProvider('followedRedirects')]
+    public function testDefaultFetchFollowsHttpRedirects(string $location, string $target): void
+    {
+        $pki = $this->pki();
+        FakeHttp::$response = ['body' => $pki['crlDer'], 'statusLine' => 'HTTP/1.1 200 OK'];
+        FakeHttp::$redirects = ['http://crl.example.com/leaf.crl' => $location];
+
+        $material = (new HttpCrlValidationDataSource())->collect([$pki['leafPem'], $pki['rootPem']]);
+
+        self::assertSame([$pki['crlDer']], $material->crls);
+        self::assertSame(['http://crl.example.com/leaf.crl', $target], FakeHttp::$urls);
+    }
+
+    /** @return iterable<string, array{string, string, int}> */
+    public static function refusedRedirects(): iterable
+    {
+        yield 'local file' => ['file:///etc/passwd', "redirected to 'file:///etc/passwd', which is not http(s)", 1];
+        yield 'stream wrapper' => ['php://stdin', "redirected to 'php://stdin', which is not http(s)", 1];
+        yield 'loop' => ['http://crl.example.com/leaf.crl', 'more than 5 redirects', 6];
+    }
+
+    #[DataProvider('refusedRedirects')]
+    public function testDefaultFetchRefusesUnsafeRedirects(string $location, string $message, int $requests): void
+    {
+        $pki = $this->pki();
+        FakeHttp::$response = ['body' => $pki['crlDer'], 'statusLine' => 'HTTP/1.1 200 OK'];
+        FakeHttp::$redirects = ['http://crl.example.com/leaf.crl' => $location];
+
+        try {
+            (new HttpCrlValidationDataSource())->collect([$pki['leafPem'], $pki['rootPem']]);
+            self::fail('The redirect was followed');
+        } catch (PdfException $e) {
+            self::assertSame("Failed to fetch CRL from http://crl.example.com/leaf.crl: {$message}", $e->getMessage());
+        }
+        self::assertCount($requests, FakeHttp::$urls);
+    }
+
+    public function testDefaultFetchRejectsRedirectWithoutTarget(): void
     {
         $pki = $this->pki();
         FakeHttp::$response = ['body' => $pki['crlDer'], 'statusLine' => 'HTTP/1.1 302 Found'];

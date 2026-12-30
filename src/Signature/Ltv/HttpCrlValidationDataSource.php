@@ -11,7 +11,7 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
  * each non-root certificate, fetches the CRL named by its first http(s)
  * distribution point. Other schemes are ignored: the URLs come from the
  * certificate, so they must never reach a local file or stream wrapper.
- * Redirects are not followed, for the same reason.
+ * Redirects are followed one by one with the same check.
  * CRL-only; see HttpOcspValidationDataSource for OCSP. Network or parse
  * failures throw rather than silently dropping revocation data.
  *
@@ -19,6 +19,8 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
  */
 final class HttpCrlValidationDataSource implements ValidationDataSource
 {
+    private const int MAX_REDIRECTS = 5;
+
     /**
      * @param (\Closure(string): string)|null $fetch receives the CRL URL and
      *        returns the response body; null fetches it over HTTP
@@ -38,7 +40,7 @@ final class HttpCrlValidationDataSource implements ValidationDataSource
             if ($urls === []) {
                 throw new PdfException('Certificate has no CRL distribution point; cannot make it LTV');
             }
-            $httpUrl = array_find($urls, static fn(string $url): bool => preg_match('~^https?://~i', $url) === 1);
+            $httpUrl = array_find($urls, self::isHttp(...));
             if ($httpUrl === null) {
                 throw new PdfException("Certificate has no http(s) CRL distribution point, got '" . implode("', '", $urls) . "'");
             }
@@ -61,13 +63,48 @@ final class HttpCrlValidationDataSource implements ValidationDataSource
 
     private static function httpGet(string $url): string
     {
+        // The stream wrapper would follow a redirect without checking its scheme.
         $context = stream_context_create(['http' => ['timeout' => 10, 'follow_location' => 0]]);
-        $body = @file_get_contents($url, false, $context);
-        // An unfollowed redirect still returns its body, so check the status too.
-        $statusLine = http_get_last_response_headers()[0] ?? '';
-        if ($body === false || $body === '' || preg_match('~^HTTP/\S+ 3~', $statusLine) === 1) {
-            throw new PdfException("Failed to fetch CRL from {$url}");
+        $current = $url;
+        for ($redirects = 0; $redirects <= self::MAX_REDIRECTS; $redirects++) {
+            $body = @file_get_contents($current, false, $context);
+            $headers = $body === false ? [] : http_get_last_response_headers() ?? [];
+            if (preg_match('~^HTTP/\S+ 3~', $headers[0] ?? '') !== 1) {
+                if ($body === false || $body === '') {
+                    throw new PdfException("Failed to fetch CRL from {$url}");
+                }
+                return $body;
+            }
+            $location = array_find($headers, static fn(string $header): bool => stripos($header, 'Location:') === 0);
+            if ($location === null) {
+                throw new PdfException("Failed to fetch CRL from {$url}: redirect without a target");
+            }
+            $current = self::redirectTarget($current, trim(substr($location, strlen('Location:'))));
+            if (!self::isHttp($current)) {
+                throw new PdfException("Failed to fetch CRL from {$url}: redirected to '{$current}', which is not http(s)");
+            }
         }
-        return $body;
+        throw new PdfException("Failed to fetch CRL from {$url}: more than " . self::MAX_REDIRECTS . ' redirects');
+    }
+
+    private static function isHttp(string $url): bool
+    {
+        return preg_match('~^https?://~i', $url) === 1;
+    }
+
+    /** Resolves a Location header, which may be relative to the redirected URL. */
+    private static function redirectTarget(string $from, string $location): string
+    {
+        if (preg_match('~^[a-z][a-z0-9+.-]*:~i', $location) === 1) {
+            return $location;
+        }
+        if (preg_match('~^(https?:)(//[^/?#]*)([^?#]*/)?~i', $from, $base) !== 1) {
+            return $location;
+        }
+        return match (true) {
+            str_starts_with($location, '//') => $base[1] . $location,
+            str_starts_with($location, '/') => $base[1] . $base[2] . $location,
+            default => $base[1] . $base[2] . ($base[3] ?? '/') . $location,
+        };
     }
 }

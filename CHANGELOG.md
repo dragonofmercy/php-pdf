@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `PdfEditor::setSvgFilterResolution(int $dpi)`: choose the SVG filter resolution of appended pages.
-- `new HttpCrlValidationDataSource(fetch: ...)`: fetch revocation lists yourself, for example through a proxy or when the address redirects.
+- `new HttpCrlValidationDataSource(fetch: ...)`: fetch revocation lists yourself, for example through a proxy.
 
 ### Changed
 - SVG filters (blur, drop shadow) are now rasterized at 150 dpi instead of 300, which is about 4x faster and takes about 3x less memory. Call `setSvgFilterResolution(300)` on `Document` or `PdfEditor` to get the previous resolution. Pages appended with `PdfEditor` follow the same default.
@@ -58,7 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Markdown links and images whose URL contains parentheses (`https://en.wikipedia.org/wiki/PHP_(language)`) are no longer cut at the first `)`. An empty target (`[a]()`) is kept as text instead of throwing.
 - `enableLtv()` read whatever address the certificate gave for its revocation list, including local files, and embedded any response, even an HTML error page. Only `http(s)` addresses are now used, and a response that is not a revocation list throws a `PdfException`.
 - `enableLtv()` with `HttpOcspValidationDataSource` embedded error responses, and asked about the wrong issuer when the certificate chain was out of order. Error responses now throw a `PdfException`, and the order no longer matters.
-- Redirects are no longer followed when fetching revocation lists, OCSP responses and timestamps.
+- Redirects are no longer followed for OCSP responses and timestamps. For revocation lists they are followed only to `http(s)` addresses, five at most.
 - Timestamps obtained with `Tsa::http()` are now checked against the request: a response made for other data or another request throws a `PdfException`.
 - With auto page break on, a `cell()`, Markdown cell or `table()` row taller than the page left a blank page (or a page with only the table header) before it when it was already at the top of a page. It is now drawn there.
 - `table()` called from a header or footer callback no longer adds pages when auto page break is on.
