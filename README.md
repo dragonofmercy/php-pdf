@@ -14,7 +14,7 @@
   <a href="https://ko-fi.com/dragonofmercy"><img src="https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=kofi&amp;logoColor=white" alt="Ko-fi"></a>
 </p>
 
-For PHP 8.4 and later (tested on 8.4, 8.5 and 8.6). Pure PHP, no external runtime dependencies beyond the standard `mbstring`, `openssl`, and `zlib` extensions.
+For PHP 8.4 and later (tested on 8.4, 8.5 and 8.6). Pure PHP, no external runtime dependencies beyond the standard `ctype`, `dom`, `libxml`, `mbstring`, `openssl`, and `zlib` extensions.
 
 ## What works today
 

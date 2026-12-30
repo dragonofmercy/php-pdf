@@ -29,7 +29,7 @@ final class VeraPdfUa1Test extends TestCase
     public function testUaDocumentWithBookmarkIsPdfUa1Compliant(): void
     {
         $doc = TaggingGoldenTest::buildUaDocument();
-        $doc->outline()->add('Accessible heading', Destination::page(0));
+        $doc->outline()->add("R\u{E9}sum\u{E9}", Destination::page(0));
 
         VeraPdf::assertCompliant('ua1', $doc->output());
     }

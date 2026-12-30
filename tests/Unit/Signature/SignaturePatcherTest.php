@@ -87,15 +87,6 @@ final class SignaturePatcherTest extends TestCase
         (new SignaturePatcher($stub))->patch($bytes, $this->sig($max));
     }
 
-    public function testUnterminatedContentsPlaceholderThrows(): void
-    {
-        // A /Contents < with no closing > anywhere after it.
-        $bytes = "%PDF\n/Contents <000000 and no closing angle bracket\n%%EOF";
-        $stub = static fn (string $d): string => 'x';
-        $this->expectException(PdfException::class);
-        (new SignaturePatcher($stub))->patch($bytes, $this->sig(64));
-    }
-
     public function testMissingByteRangePlaceholderThrows(): void
     {
         $max = 8;

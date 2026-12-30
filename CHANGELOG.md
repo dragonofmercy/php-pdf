@@ -9,9 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `PdfEditor::setSvgFilterResolution(int $dpi)`: choose the SVG filter resolution of appended pages.
+- `new HttpCrlValidationDataSource(fetch: ...)`: fetch revocation lists yourself, for example through a proxy or when the address redirects.
 
 ### Changed
 - SVG filters (blur, drop shadow) are now rasterized at 150 dpi instead of 300, which is about 4x faster and takes about 3x less memory. Call `setSvgFilterResolution(300)` on `Document` or `PdfEditor` to get the previous resolution. Pages appended with `PdfEditor` follow the same default.
+- The `dom`, `libxml` and `ctype` PHP extensions are now declared as required in `composer.json`.
 
 ### Fixed
 - AES-256 encrypted PDFs could be rejected with "invalid password" or open as garbage (about one password hash in eight was wrong). Reading valid AES-256 files from other tools no longer fails for the same reason. Encrypted PDFs produced by earlier versions may not open, here or in other readers, and must be generated again.
@@ -31,11 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PdfEditor::deletePages()` and `reorderPages()` could leave a page without its size, fonts and images in PDFs that group their pages, when the page linked to a deleted page or was also flattened with `flattenFields()`. Links to deleted pages also came back after flattening. Both are fixed.
 - `PdfEditor::addSignatureField()` could silently add nothing when used together with `flattenFields()` and another change (a filled field, new metadata or a deleted page). The field is now always added.
 - `PdfEditor`: changing the metadata (`setTitle()`, for example) and filling a field together could leave the old XMP metadata in some third-party PDFs. Both changes are now kept.
-- Accented and other non-ASCII text showed as garbled characters in bookmark titles, form fields (names, values, options, tooltips, button captions), attachment names and descriptions, and signature details (reason, location, contact, field name), and was misread in JavaScript actions. It now displays correctly.
+- Accented and other non-ASCII text was garbled in bookmarks, form fields, attachment names and signature details. It now displays correctly.
 - Attachments added out of alphabetical order could be missed by viewers that look them up by name. They are now sorted.
 - `addDocumentScript()` no longer fails on a numeric name such as `'10'`.
 - Bookmarks combined with attachments, PDF/A, `enablePdfUA()` or `enableTagging()` produced a damaged PDF that failed PDF/A and PDF/UA validation. The file is now valid.
-- `sign()` no longer throws "Multiple /Contents placeholders found" on a PDF/UA document that contains links, or when a text in the document looks like a signature.
+- `sign()` no longer throws "Multiple /Contents placeholders found" on a PDF/UA document that contains links.
 - Reading a damaged or malicious PDF could hang, exhaust the memory or raise PHP errors. The known causes now throw a `PdfParseException`: invalid object positions or numbers, invalid compression settings, extremely nested objects, and streams, arrays, dictionaries or object tables too large for the PHP `memory_limit`. Dictionaries with thousands of keys are also read much faster.
 - `DataMatrix::of()`: some texts containing accented characters (`ABCDEF\u{C9}`, for example) ended with a wrong character when scanned.
 - `AztecCode::of()`: NUL bytes were lost or corrupted the text after them.
@@ -46,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An SVG path with a number right after `Z` (`M0 0Z5`) ran until the memory was exhausted. It now throws a `PdfException`.
 - A small SVG with filters could take minutes to render or exhaust the memory. Filters that need too much work now throw a `PdfException`; lowering `setSvgFilterResolution()` makes them fit.
 - SVG filters estimated not to fit in `memory_limit` now throw a `PdfException` before drawing.
-- The time of an SVG blur no longer depends on its size, and SVG files with filters render about twice as fast.
+- The time of an SVG blur no longer grows with the blur radius, and SVG files with filters render about twice as fast.
 - SVG stylesheets with more than 2000 selectors now throw a `PdfException` instead of taking very long.
 - An SVG `viewBox` with infinite or absurdly large values now throws a `PdfException` instead of a `DivisionByZeroError`.
 - PNG and JPEG images with a zero width or height now throw a `PdfException` instead of a `DivisionByZeroError`.
@@ -54,8 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Transparent palette PNGs with 16 colors or fewer threw "PNG filtered stream is truncated". They now work.
 - Markdown made of thousands of `[`, `![` or `*` could take minutes to render, and deeply nested quotes, lists or links could exhaust the memory. Nesting is now parsed up to 32 levels; anything deeper is kept as plain text.
 - Markdown links and images whose URL contains parentheses (`https://en.wikipedia.org/wiki/PHP_(language)`) are no longer cut at the first `)`. An empty target (`[a]()`) is kept as text instead of throwing.
-- `enableLtv()` read whatever address the certificate gave for its revocation list, including local files, and embedded any response, even an HTML error page. Only `http(s)` addresses are now used, redirects are no longer followed, and a response that is not a revocation list throws a `PdfException`.
+- `enableLtv()` read whatever address the certificate gave for its revocation list, including local files, and embedded any response, even an HTML error page. Only `http(s)` addresses are now used, and a response that is not a revocation list throws a `PdfException`.
 - `enableLtv()` with `HttpOcspValidationDataSource` embedded error responses, and asked about the wrong issuer when the certificate chain was out of order. Error responses now throw a `PdfException`, and the order no longer matters.
+- Redirects are no longer followed when fetching revocation lists, OCSP responses and timestamps.
 - Timestamps obtained with `Tsa::http()` are now checked against the request: a response made for other data or another request throws a `PdfException`.
 - With auto page break on, a `cell()`, Markdown cell or `table()` row taller than the page left a blank page (or a page with only the table header) before it when it was already at the top of a page. It is now drawn there.
 - `table()` called from a header or footer callback no longer adds pages when auto page break is on.

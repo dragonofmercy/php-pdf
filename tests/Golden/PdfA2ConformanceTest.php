@@ -40,7 +40,7 @@ final class PdfA2ConformanceTest extends TestCase
             '3b' => ['3b', static fn (): Document => PdfA3bTest::buildDocument()],
             '3b-bookmark' => ['3b', static function (): Document {
                 $doc = PdfA3bTest::buildDocument();
-                $doc->outline()->add('Invoice', Destination::page(0));
+                $doc->outline()->add("R\u{E9}sum\u{E9}", Destination::page(0));
                 return $doc;
             }],
             '2a' => ['2a', static fn (): Document => PdfA2aTest::buildDocument()],
