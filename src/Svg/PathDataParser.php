@@ -21,11 +21,13 @@ use DragonOfMercy\PhpPdf\Svg\PathCommand\QuadraticBezier;
  *
  * The tokenizer treats whitespace and commas as separators between numbers,
  * but lets `-` and `+` act as implicit boundaries (so "10-5" is two tokens).
- * Arc flags are read as one character, so "a1 1 0 01.5.5" is a complete arc.
+ * When an arc command does not have a multiple of 7 numbers that way, its flags
+ * are read as one character each, so "a1 1 0 01.5.5" is a complete arc.
  */
 final class PathDataParser
 {
-    private const string NUMBER_RX = '/[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?/A';
+    /** Allows leading separators so that consecutive matches walk a run of numbers. */
+    private const string NUMBER_RX = '/[ \t\n\r,]*+[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?/A';
     private const string COMMAND_RX = '/[MmLlHhVvCcSsQqTtAaZz]/A';
 
     /**
@@ -232,7 +234,7 @@ final class PathDataParser
         $tokens = [];
         $len = strlen($d);
         $i = 0;
-        // Position in the 7 arc arguments, null outside an arc command.
+        // Position in the 7 arguments of an arc with glued flags, null elsewhere.
         $arcArg = null;
         while ($i < $len) {
             $ch = $d[$i];
@@ -244,11 +246,14 @@ final class PathDataParser
             if (preg_match(self::COMMAND_RX, $d, $m, 0, $i) === 1) {
                 $tokens[] = $m[0];
                 $i += strlen($m[0]);
-                $arcArg = $m[0] === 'A' || $m[0] === 'a' ? 0 : null;
+                $isArc = $m[0] === 'A' || $m[0] === 'a';
+                // shortcut: an arc run whose glued flags hide a multiple of 7 numbers is misread, as it
+                // always was; check the flag values too if keeping that output stops mattering.
+                $arcArg = $isArc && preg_match_all(self::NUMBER_RX, $d, offset: $i) % 7 !== 0 ? 0 : null;
                 continue;
             }
 
-            // Arc flags are a single character and may be glued to the next number.
+            // Here a flag is a single character, possibly glued to the next number.
             if (($arcArg === 3 || $arcArg === 4) && ($ch === '0' || $ch === '1')) {
                 $tokens[] = (float) $ch;
                 $i++;

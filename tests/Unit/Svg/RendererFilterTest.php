@@ -71,7 +71,7 @@ final class RendererFilterTest extends TestCase
         $meta = Parser::parse($svg);
 
         $this->expectException(PdfException::class);
-        $this->expectExceptionMessage('the limit is 12000000; lower the resolution with Document::setSvgFilterResolution()');
+        $this->expectExceptionMessage('the limit is 16000000; lower the resolution with Document::setSvgFilterResolution()');
         (new Renderer())->render($meta);
     }
 
@@ -86,17 +86,46 @@ final class RendererFilterTest extends TestCase
 
     public function testFilterBudgetIsCumulativePerRender(): void
     {
-        // The second region alone uses exactly the budget (2000 x 1500 px x 4 passes);
+        // The second region alone uses exactly the budget (2000 x 2000 px x 4 passes);
         // the 50 x 50 px of the first one push the total over it.
         $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">'
             . '<filter id="a" x="0" y="0" width="1" height="1"/>'
             . '<filter id="b" x="0" y="0" width="1" height="1">' . str_repeat('<feOffset/>', 3) . '</filter>'
             . '<rect width="12" height="12" fill="none" filter="url(#a)"/>'
-            . '<rect width="1000" height="750" fill="none" filter="url(#b)"/></svg>';
+            . '<rect width="1000" height="1000" fill="none" filter="url(#b)"/></svg>';
 
         $this->expectException(PdfException::class);
-        $this->expectExceptionMessage('SVG filters are too heavy to rasterize: 12002500 pixel operations');
+        $this->expectExceptionMessage('SVG filters are too heavy to rasterize: 16002500 pixel operations');
         (new Renderer())->render(Parser::parse($svg));
+    }
+
+    public function testDropShadowOnA1200PxElementIsWithinTheBudget(): void
+    {
+        // Filters are charged in document order before any is drawn: the second one
+        // exceeds the budget by itself, so nothing is rasterized and the message
+        // gives what the shadow cost.
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">'
+            . '<filter id="shadow"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feOffset dx="2" dy="2" result="o"/>'
+            . '<feMerge><feMergeNode in="o"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+            . '<filter id="heavy" x="0" y="0" width="1" height="1">' . str_repeat('<feOffset/>', 4) . '</filter>'
+            . '<rect x="50" y="50" width="288" height="288" fill="red" stroke="blue" stroke-width="4" filter="url(#shadow)"/>'
+            . '<rect width="1000" height="1000" filter="url(#heavy)"/></svg>';
+        $heavyCost = 2000 * 2000 * 5;
+
+        $memoryLimit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', '-1'); // the budget alone, whatever memory the machine allows
+        try {
+            (new Renderer())->render(Parser::parse($svg));
+            self::fail('Expected a PdfException');
+        } catch (PdfException $e) {
+            $prefix = 'SVG filters are too heavy to rasterize: ';
+            self::assertStringStartsWith($prefix, $e->getMessage());
+            $shadowCost = (int) substr($e->getMessage(), strlen($prefix)) - $heavyCost;
+            self::assertGreaterThan(1440 * 1440 * 5, $shadowCost); // the filter region, plus the shape
+            self::assertLessThan(16_000_000, $shadowCost);
+        } finally {
+            ini_set('memory_limit', $memoryLimit);
+        }
     }
 
     public function testFilterThatDoesNotFitInMemoryThrows(): void

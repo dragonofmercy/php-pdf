@@ -15,7 +15,7 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
  */
 final class FilterBudget
 {
-    private const int MAX_OPERATIONS = 12_000_000;
+    private const int MAX_OPERATIONS = 16_000_000;
 
     private int $spent = 0;
 

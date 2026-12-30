@@ -100,12 +100,12 @@ final class CssParserTest extends TestCase
         self::assertSame([], CssParser::parse("   \n\t ")->declarationsFor('rect', [], null));
     }
 
-    public function testTooManyRulesThrows(): void
+    public function testTooManySelectorsThrows(): void
     {
         self::assertSame(['fill' => 'red'], CssParser::parse(str_repeat('a{fill:red}', 2000))->declarationsFor('a', [], null));
 
         $this->expectException(PdfException::class);
-        $this->expectExceptionMessage('SVG stylesheet has more than 2000 rules');
+        $this->expectExceptionMessage('SVG stylesheet has more than 2000 selectors');
         CssParser::parse(str_repeat('a,b{fill:red}', 1001));
     }
 }

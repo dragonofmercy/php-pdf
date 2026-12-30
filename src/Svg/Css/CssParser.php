@@ -19,8 +19,8 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
  */
 final class CssParser
 {
-    /** Every SVG element is matched against every rule. */
-    private const int MAX_RULES = 2000;
+    /** Every SVG element is matched against every selector. */
+    private const int MAX_SELECTORS = 2000;
 
     public static function parse(string $css): CssStylesheet
     {
@@ -67,8 +67,8 @@ final class CssParser
                 if ($selector === null) {
                     continue;
                 }
-                if ($order >= self::MAX_RULES) {
-                    throw new PdfException('SVG stylesheet has more than ' . self::MAX_RULES . ' rules');
+                if ($order >= self::MAX_SELECTORS) {
+                    throw new PdfException('SVG stylesheet has more than ' . self::MAX_SELECTORS . ' selectors');
                 }
                 $entries[] = [
                     'selector' => $selector,

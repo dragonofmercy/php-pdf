@@ -272,4 +272,23 @@ final class PathDataParserTest extends TestCase
         yield 'implicit second arc' => ['M0 0a1 1 0 012 2 1 1 0 102 2', 'M 0 0 a 1 1 0 0 1 2 2 a 1 1 0 1 0 2 2'];
         yield 'number after another command' => ['M0 0a1 1 0 012 2l1 1 0 10', 'M 0 0 a 1 1 0 0 1 2 2 l 1 1 l 0 10'];
     }
+
+    #[DataProvider('decimalArcFlags')]
+    public function testArcFlagsWrittenAsNumbersStillParse(string $flags, string $plain): void
+    {
+        self::assertEquals(
+            PathDataParser::parse('M0 0A5 5 0 ' . $plain . ' 10 10'),
+            PathDataParser::parse('M0 0A5 5 0 ' . $flags . ' 10 10'),
+        );
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function decimalArcFlags(): iterable
+    {
+        yield 'large arc' => ['1.0 0.0', '1 0'];
+        yield 'sweep' => ['0.0 1.0', '0 1'];
+        yield 'trailing dots' => ['1. 0.', '1 0'];
+        yield 'two digits' => ['01 00', '1 0'];
+        yield 'exponent' => ['1e-3 1', '1 1'];
+    }
 }
