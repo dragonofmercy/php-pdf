@@ -13,8 +13,9 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
  * offsets, pass 2 patches them to the final byte positions.
  *
  * Top DICT operators are written in fixed alphabetical order by name for
- * byte determinism. CharStrings INDEX always emits numGlyphs entries
- * (closure entries hold bytes, others are empty -> length 0 entry).
+ * byte determinism, after ROS, which must come first in a CID-keyed font.
+ * CharStrings INDEX always emits numGlyphs entries (closure entries hold
+ * bytes, others are empty -> length 0 entry).
  *
  * charset and FDSelect are re-emitted verbatim from the raw bytes captured
  * by CffReader to preserve the original on-disk encoding and round-trip
@@ -251,6 +252,9 @@ final class CffWriter
     {
         $names = array_keys($dict);
         sort($names);
+        if (isset($dict['ROS'])) {
+            $names = ['ROS', ...array_diff($names, ['ROS'])];
+        }
         $out = '';
         foreach ($names as $name) {
             if (!isset($opcodes[$name])) {
@@ -345,19 +349,26 @@ final class CffWriter
 
     /**
      * Builds the Private DICT body + local Subrs INDEX bytes for one Font DICT.
-     * Two-pass: first serialize Private with Subrs=0 to learn its size, then
-     * re-serialize with the actual Subrs relative offset (= size of the body
-     * itself, since the Subrs INDEX sits immediately after).
+     * The Subrs relative offset is the size of the body itself, since the Subrs
+     * INDEX sits immediately after, and its operand widens as the offset grows:
+     * re-serialize until the size is stable. Without local subrs the Subrs
+     * operator is dropped.
      *
      * @return array{0: string, 1: string} privBody, subrsBytes
      */
     private function buildPrivateAndSubrs(CffNameKeyedPrivate $priv): array
     {
         $subrsBytes = $this->serializeIndex($priv->localSubrs);
-        $privBody = $this->serializeDictForPrivate($priv->privateDict, 0);
-        if ($priv->localSubrs !== []) {
-            $privBody = $this->serializeDictForPrivate($priv->privateDict, strlen($privBody));
+        $privateDict = $priv->privateDict;
+        if ($priv->localSubrs === []) {
+            unset($privateDict['Subrs']);
         }
+        $size = 0;
+        do {
+            $subrsOffset = $size;
+            $privBody = $this->serializeDictForPrivate($privateDict, $subrsOffset);
+            $size = strlen($privBody);
+        } while ($size !== $subrsOffset);
         return [$privBody, $subrsBytes];
     }
 

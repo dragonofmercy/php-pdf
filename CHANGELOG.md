@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `cell(markdown: true, h: ...)` lost its height when it moved to a new page.
 - Text copied from a PDF could contain a different character than the one written when a custom font draws both with the same glyph (spaces came out as non-breaking spaces with some CJK fonts). It now matches the original text.
 - `registerFontFamily()`: a damaged or malicious font with an invalid character table could exhaust the memory. It now throws a `PdfException`.
+- PDFs using some OpenType fonts (`.otf`) embedded a font program that strict viewers could reject or draw with wrong letter shapes, for CJK fonts in particular. The embedded font is now valid.
 
 ## [1.15.0] - 2026-12-29
 
