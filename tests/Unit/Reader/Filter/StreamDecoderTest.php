@@ -108,6 +108,20 @@ final class StreamDecoderTest extends TestCase
         (new StreamDecoder())->decode(self::streamFromPdf($pdf), self::identityResolve());
     }
 
+    public function testAsciiHexInputTooLargeForAvailableMemoryThrows(): void
+    {
+        $data = str_repeat('0', 8 << 20) . ' >';
+        $limit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + (12 << 20)));
+        try {
+            $this->expectException(PdfParseException::class);
+            $this->expectExceptionMessage('ASCIIHexDecode input is larger than');
+            AsciiHexDecoder::decode($data);
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+    }
+
     /** @return iterable<string, array{\Closure(string): string, string}> */
     public static function expandingStreams(): iterable
     {

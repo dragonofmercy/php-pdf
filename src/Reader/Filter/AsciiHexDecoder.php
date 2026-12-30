@@ -15,6 +15,11 @@ final readonly class AsciiHexDecoder
 {
     public static function decode(string $data): string
     {
+        // the output never outgrows the input, but stripping whitespace can need four more copies of it
+        $maxLength = OutputLimit::bytes(4);
+        if (strlen($data) > $maxLength) {
+            throw new PdfParseException("ASCIIHexDecode input is larger than {$maxLength} bytes");
+        }
         $end = strpos($data, '>');
         if ($end !== false) {
             $data = substr($data, 0, $end);
