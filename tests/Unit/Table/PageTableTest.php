@@ -11,6 +11,7 @@ use DragonOfMercy\PhpPdf\Table\Cell;
 use DragonOfMercy\PhpPdf\Table\Column;
 use DragonOfMercy\PhpPdf\Table\TableResult;
 use DragonOfMercy\PhpPdf\Table\TableStyle;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class PageTableTest extends TestCase
@@ -92,6 +93,38 @@ final class PageTableTest extends TestCase
 
         self::assertGreaterThan(1, $result->pageCount);
         self::assertSame(120, $result->rowCount);
+    }
+
+    /**
+     * @param int $expectedPages pages the table spans when its only row is taller than a page
+     */
+    #[DataProvider('oversizedRowProvider')]
+    public function testOversizedRowBreaksOnlyWhenANewPageGivesMoreRoom(?string $header, bool $repeatHeader, float $offset, int $expectedPages): void
+    {
+        $doc = new Document();
+        $doc->setAutoPageBreak(true);
+        $page = $doc->addPage();
+        $page->setFont(Font::helvetica(), 11.0);
+
+        $result = $page->table(
+            columns: [Column::of('k', $header)->fill()],
+            rows: [['k' => str_repeat("line\n", 80)]],
+            y: $doc->margins()->top + $offset,
+            style: TableStyle::default()->withRepeatHeader($repeatHeader),
+        );
+
+        self::assertSame($expectedPages, $result->pageCount);
+        self::assertSame($expectedPages, $doc->pageCount());
+    }
+
+    /** @return iterable<string, array{?string, bool, float, int}> */
+    public static function oversizedRowProvider(): iterable
+    {
+        yield 'at the page top' => [null, true, 0.0, 1];
+        yield 'under a repeated header at the page top' => ['K', true, 0.0, 1];
+        yield 'under a header that is not repeated' => ['K', false, 0.0, 2];
+        yield 'lower on the page' => [null, true, 30.0, 2];
+        yield 'lower on the page with a repeated header' => ['K', true, 30.0, 2];
     }
 
     public function testImageCellDoesNotThrow(): void

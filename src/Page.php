@@ -1049,6 +1049,7 @@ final class Page
             $broken = $this->maybeAutoBreakMarkdown($y, $cellHeightPt, static fn (self $page): CellResult => $page->cell(
                 x: $x,
                 w: $w,
+                h: $h,
                 text: $text,
                 border: $border,
                 fill: $fill,
@@ -1155,6 +1156,12 @@ final class Page
 
         $bottomLimitPt = $this->pageHeight - $this->toPt($this->document->margins()->bottom);
         if ($resolvedYPt + $cellHeightPt <= $bottomLimitPt + self::OVERFLOW_EPSILON_PT) {
+            return null;
+        }
+
+        // Already at the top of the page: a new page gives no more room and
+        // would only leave this one blank.
+        if ($resolvedYPt <= $this->toPt($this->document->margins()->top) + self::OVERFLOW_EPSILON_PT) {
             return null;
         }
 
@@ -1942,6 +1949,12 @@ final class Page
         );
 
         if ($resolvedYPt + $estimatedHeightPt <= $bottomLimitPt + self::OVERFLOW_EPSILON_PT) {
+            return null;
+        }
+
+        // Already at the top of the page: a new page gives no more room and
+        // would only leave this one blank.
+        if ($resolvedYPt <= $this->toPt($this->document->margins()->top) + self::OVERFLOW_EPSILON_PT) {
             return null;
         }
 

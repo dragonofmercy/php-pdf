@@ -10,6 +10,28 @@ use PHPUnit\Framework\TestCase;
 
 final class CellMarkdownTest extends TestCase
 {
+    public function testExplicitHeightSurvivesAnAutoPageBreak(): void
+    {
+        $doc = (new Document())->setAutoPageBreak(true);
+        $page = $doc->addPage()->setFont(Font::helvetica(), 10);
+
+        $result = $page->cell(x: 20, y: $page->getPageHeight() - 20, w: 100, h: 60, text: 'one', markdown: true);
+
+        self::assertNotSame($page, $result->page);
+        self::assertEqualsWithDelta(60.0, $result->height, 1e-9);
+    }
+
+    public function testOversizedMarkdownCellAtPageTopDoesNotLeaveABlankPage(): void
+    {
+        $doc = (new Document())->setAutoPageBreak(true);
+        $page = $doc->addPage()->setFont(Font::helvetica(), 10);
+
+        $result = $page->cell(w: 100, text: str_repeat("para\n\n", 80), markdown: true);
+
+        self::assertSame($page, $result->page);
+        self::assertSame(1, $doc->pageCount());
+    }
+
     public function testMarkdownCellAutoSizesAndReturnsResult(): void
     {
         $doc = new Document(Unit::PT);

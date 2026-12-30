@@ -83,8 +83,15 @@ final class TableRenderer
         $rowCount = 0;
         $pageCount = 1;
 
+        // Where the first row of a new page starts. A row already at or above it
+        // gains nothing from a break, even when it is taller than the page.
+        $newPageRowYPt = $page->toPt(($page->document()?->margins() ?? $page->margins())->top);
+
         if ($hasHeader) {
             $y = $this->drawHeaderRow($page, $startXPt, $y, $widthsPt, $rowPaddingPt, $baseFont, $baseSize, $fontState);
+            if ($this->style->repeatHeader) {
+                $newPageRowYPt += $y - $startYPt;
+            }
         }
 
         $rowIndex = 0;
@@ -92,7 +99,10 @@ final class TableRenderer
             $rowHeightPt = $this->measureRowHeightPt($page, $row, $widthsPt, $rowPaddingPt, $baseFont, $baseSize, $fontState);
 
             $bottomLimitPt = $page->pageHeight - $page->toPt($page->margins()->bottom);
-            if ($this->paginates($page) && ($y + $rowHeightPt) > $bottomLimitPt + Page::OVERFLOW_EPSILON_PT) {
+            if ($this->paginates($page)
+                && ($y + $rowHeightPt) > $bottomLimitPt + Page::OVERFLOW_EPSILON_PT
+                && $y > $newPageRowYPt + Page::OVERFLOW_EPSILON_PT
+            ) {
                 $document = $page->document();
                 if ($document !== null) {
                     $page = $document->addPage();
@@ -118,7 +128,7 @@ final class TableRenderer
     private function paginates(Page $page): bool
     {
         $doc = $page->document();
-        return $doc !== null && $doc->autoPageBreak();
+        return $doc !== null && $doc->autoPageBreak() && !$page->inHeaderRender;
     }
 
     private function rowPaddingPt(Page $page): CellPadding

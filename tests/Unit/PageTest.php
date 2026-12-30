@@ -1305,6 +1305,23 @@ final class PageTest extends TestCase
         self::assertSame(2, $doc->pageCount());
     }
 
+    public function testOversizedCellAtPageTopDoesNotLeaveABlankPage(): void
+    {
+        $doc = new Document();
+        $doc->setAutoPageBreak(true);
+        $page = $doc->addPage();
+        $page->setFont(Font::helvetica(), 12);
+
+        $result = $page->cell(w: 50, text: str_repeat("line\n", 80), ln: NextPosition::NEWLINE);
+
+        self::assertSame($page, $result->page);
+        self::assertSame(1, $doc->pageCount());
+
+        // Content after it still moves to the next page.
+        $next = $page->cell(w: 50, text: 'after');
+        self::assertSame(2, $next->page->pageNumber());
+    }
+
     public function testResolveDefaultBorderWidthPtFallsBackToDocumentMm(): void
     {
         $doc = new Document(Unit::MM);

@@ -53,6 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `enableLtv()` read whatever address the certificate gave for its revocation list, including local files, and embedded any response, even an HTML error page. Only `http(s)` addresses are now used, redirects are no longer followed, and a response that is not a revocation list throws a `PdfException`.
 - `enableLtv()` with `HttpOcspValidationDataSource` embedded error responses, and asked about the wrong issuer when the certificate chain was out of order. Error responses now throw a `PdfException`, and the order no longer matters.
 - Timestamps obtained with `Tsa::http()` are now checked against the request: a response made for other data or another request throws a `PdfException`.
+- With auto page break on, a `cell()`, Markdown cell or `table()` row taller than the page left a blank page (or a page with only the table header) before it when it was already at the top of a page. It is now drawn there.
+- `table()` called from a header or footer callback no longer adds pages when auto page break is on.
+- `cell(markdown: true, h: ...)` lost its height when it moved to a new page.
 
 ## [1.15.0] - 2026-12-29
 
