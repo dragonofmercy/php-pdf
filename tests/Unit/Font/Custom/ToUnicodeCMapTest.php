@@ -76,4 +76,21 @@ final class ToUnicodeCMapTest extends TestCase
         self::assertStringNotContainsString('<0024>', $cmap);
         self::assertStringNotContainsString('<0026>', $cmap);
     }
+
+    public function testSharedGlyphMapsToTheCodepointUsedInTheDocument(): void
+    {
+        // As in Noto Sans CJK: U+2F00/U+4E00 share a glyph, and so do U+0020/U+00A0.
+        $font = $this->makeFont([0x20 => 1, 0xA0 => 1, 0x2F00 => 2, 0x4E00 => 2]);
+
+        $cmap = ToUnicodeCMap::generate($font, usedCodepointByGid: [0 => 0x2603, 1 => 0x20, 2 => 0x4E00]);
+
+        self::assertStringContainsString("2 beginbfchar\n<0001> <0020>\n<0002> <4E00>\nendbfchar", $cmap);
+    }
+
+    public function testSharedGlyphNotUsedInTheDocumentMapsToTheLowestCodepoint(): void
+    {
+        $cmap = ToUnicodeCMap::generate($this->makeFont([0xA0 => 1, 0x20 => 1, 0x3000 => 1]));
+
+        self::assertStringContainsString("1 beginbfchar\n<0001> <0020>\nendbfchar", $cmap);
+    }
 }

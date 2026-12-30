@@ -54,6 +54,7 @@ final readonly class SubsettedFontObjectsEmitter
         foreach ($customEmissions as [$parsed, $key, $t0, $cf, $desc, $ff, $tu, $cidSetId, $cidToGidMapId]) {
             $context = $parsed->postScriptName;
             $used = $this->glyphUsage->usedGids($key->toRegistryKey());
+            $codepointByGid = $this->glyphUsage->codepointByGid($key->toRegistryKey());
             if ($parsed->outlineFormat === OutlineFormat::Cff) {
                 // CFF outlines: GID-preserving subset of CharStrings INDEX only
                 // (closure = used GIDs + notdef GID 0). All other CFF tables are
@@ -64,7 +65,7 @@ final readonly class SubsettedFontObjectsEmitter
                 sort($sortedGids);
                 $subsetBytes = $cffSubsetter->subset($parsed->bytes, $closure, $context);
                 $tag = SubsetTag::derive($context, $sortedGids);
-                $subset = new SubsettedFont($subsetBytes, $tag . '+' . $context);
+                $subset = new SubsettedFont($subsetBytes, $tag . '+' . $context, usedCodepointByCid: $codepointByGid);
                 $emitted = $otfEmitter->emit($parsed, $subset, $t0, $cf, $desc, $ff, $tu, $sortedGids, $cidSetId);
             } else {
                 // TrueType outlines: compact subset (glyphs renumbered 0..n-1) + derived tag.
@@ -73,7 +74,7 @@ final readonly class SubsettedFontObjectsEmitter
                 $result = TtfSubsetter::subset($parsed->bytes, $closure, $parsed->cmap, $context);
                 $sortedGids = array_keys($result['newGidByOldGid']); // ascending original GIDs
                 $tag = SubsetTag::derive($context, $sortedGids);
-                $subset = new SubsettedFont($result['bytes'], $tag . '+' . $context, $result['newGidByOldGid']);
+                $subset = new SubsettedFont($result['bytes'], $tag . '+' . $context, $result['newGidByOldGid'], $codepointByGid);
                 $emitted = $ttfEmitter->emit($parsed, $subset, $t0, $cf, $desc, $ff, $tu, $sortedGids, $cidSetId, $cidToGidMapId);
             }
             foreach ($emitted as $object) {

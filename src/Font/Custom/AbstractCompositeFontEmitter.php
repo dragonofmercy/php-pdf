@@ -174,10 +174,11 @@ abstract class AbstractCompositeFontEmitter
 
     /**
      * @param list<int> $presentGids CIDs embedded in the subset; [] maps every glyph of the font
+     * @param array<int, int> $usedCodepointByCid codepoint the document used for each CID it shows
      */
-    final protected function buildToUnicode(ParsedTtf $font, array $presentGids): FontStream
+    final protected function buildToUnicode(ParsedTtf $font, array $presentGids, array $usedCodepointByCid): FontStream
     {
-        $cmap = ToUnicodeCMap::generate($font, $presentGids);
+        $cmap = ToUnicodeCMap::generate($font, $presentGids, $usedCodepointByCid);
         $dict = Dictionary::empty()
             ->withEntry(Name::of('Filter'), Name::of('FlateDecode'));
         return new FontStream($dict, $this->deflate($cmap, 'ToUnicode CMap'));

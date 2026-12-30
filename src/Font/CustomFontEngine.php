@@ -67,10 +67,10 @@ final readonly class CustomFontEngine implements FontEngine
 
     private function encodeHex(string $text): string
     {
-        [$bytes, $gids] = Utf8ToCidEncoder::encodeWithGids($text, $this->ttf);
+        [$bytes, $gidByCodepoint] = Utf8ToCidEncoder::encodeWithGids($text, $this->ttf);
         $usageKey = $this->usageKey();
-        foreach ($gids as $gid) {
-            $this->glyphUsage->record($usageKey, $gid);
+        foreach ($gidByCodepoint as $codepoint => $gid) {
+            $this->glyphUsage->record($usageKey, $gid, $codepoint);
         }
         return strtoupper(bin2hex($bytes));
     }

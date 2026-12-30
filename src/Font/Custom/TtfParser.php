@@ -36,7 +36,7 @@ final class TtfParser
         $os2 = self::readOs2Table($bytes, $tableDir, $contextLabel);
         $post = self::readPostTable($bytes, $tableDir, $contextLabel);
         $postScriptName = self::readNameTable($bytes, $tableDir, $contextLabel);
-        $cmap = self::readCmapTable($bytes, $tableDir, $contextLabel);
+        $cmap = self::readCmapTable($bytes, $tableDir, $maxp['numGlyphs'], $contextLabel);
         $widths = self::readHmtxTable($bytes, $tableDir, $hhea['numberOfHMetrics'], $maxp['numGlyphs'], $contextLabel);
 
         $flags = self::computeFlags($head, $os2, $post);
@@ -352,7 +352,7 @@ final class TtfParser
      * @param array<string, array{offset: int, length: int}> $dir
      * @return array<int, int>
      */
-    private static function readCmapTable(string $bytes, array $dir, string $ctx): array
+    private static function readCmapTable(string $bytes, array $dir, int $numGlyphs, string $ctx): array
     {
         $entry = self::requireTable($dir, 'cmap', $ctx);
         $base = $entry['offset'];
@@ -376,7 +376,7 @@ final class TtfParser
         }
 
         if ($best12 !== null) {
-            return self::parseCmapFormat12($bytes, $best12);
+            return self::parseCmapFormat12($bytes, $best12, $numGlyphs, $ctx);
         }
         if ($best4 !== null) {
             return self::parseCmapFormat4($bytes, $best4);
@@ -448,7 +448,7 @@ final class TtfParser
     /**
      * @return array<int, int>
      */
-    private static function parseCmapFormat12(string $bytes, int $offset): array
+    private static function parseCmapFormat12(string $bytes, int $offset, int $numGlyphs, string $ctx): array
     {
         $numGroups = self::readUint32($bytes, $offset + 12);
         $result = [];
@@ -457,6 +457,18 @@ final class TtfParser
             $start = self::readUint32($bytes, $g);
             $end = self::readUint32($bytes, $g + 4);
             $gidStart = self::readUint32($bytes, $g + 8);
+            $gidEnd = $gidStart + $end - $start;
+            if ($end < $start || $end > 0x10FFFF || $gidEnd >= $numGlyphs) {
+                throw new PdfException(sprintf(
+                    "Invalid 'cmap' table in %s: characters 0x%X-0x%X map to glyphs %d-%d of a font with %d glyphs",
+                    $ctx,
+                    $start,
+                    $end,
+                    $gidStart,
+                    $gidEnd,
+                    $numGlyphs,
+                ));
+            }
             for ($cp = $start; $cp <= $end; $cp++) {
                 $result[$cp] = $gidStart + ($cp - $start);
             }

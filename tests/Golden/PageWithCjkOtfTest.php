@@ -69,6 +69,28 @@ final class PageWithCjkOtfTest extends TestCase
         self::assertLessThan((int) ($otfSize * 0.15), strlen($bytes));
     }
 
+    public function testSharedGlyphsCopyOutAsTheCharactersWritten(): void
+    {
+        if (!is_file(self::CJK_OTF)) {
+            self::markTestSkipped('Noto Sans CJK SC fixture absent');
+        }
+        // In this font U+0020/U+00A0 share a glyph, and so do U+2F00/U+4E00.
+        $doc = new Document(Unit::PT);
+        $doc->registerFontFamily('Noto', regular: self::CJK_OTF);
+        $page = $doc->addPage();
+        $page->setFont(Font::custom('Noto'), 16);
+        $page->text(50, 90, "\u{4E00} \u{4E00}");
+
+        $cmap = '';
+        foreach (explode("\nendstream", $doc->output()) as $chunk) {
+            $decoded = @gzuncompress(explode("\nstream\n", $chunk, 2)[1] ?? '');
+            if (is_string($decoded) && str_contains($decoded, 'beginbfchar')) {
+                $cmap = $decoded;
+            }
+        }
+        self::assertMatchesRegularExpression('/^2 beginbfchar\n<[0-9A-F]{4}> <0020>\n<[0-9A-F]{4}> <4E00>\nendbfchar$/m', $cmap);
+    }
+
     public function buildDocument(): Document
     {
         $doc = new Document(Unit::PT);

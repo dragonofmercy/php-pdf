@@ -64,7 +64,7 @@ final class OpenTypeFontEmitter extends AbstractCompositeFontEmitter
             'cidFont' => IndirectObject::of($cidFontId, 0, $this->buildCidFont($font, $baseFont, $descriptorId, $presentGids)),
             'descriptor' => IndirectObject::of($descriptorId, 0, $this->buildDescriptor($font, $baseFont, $fontFileId, $cidSetId)),
             'fontFile' => IndirectObject::of($fontFileId, 0, $this->buildFontFile($subset)),
-            'toUnicode' => IndirectObject::of($toUnicodeId, 0, $this->buildToUnicode($font, $presentGids)),
+            'toUnicode' => IndirectObject::of($toUnicodeId, 0, $this->buildToUnicode($font, $presentGids, $subset->usedCodepointByCid)),
         ];
         if ($cidSetId !== null) {
             $objects['cidSet'] = IndirectObject::of($cidSetId, 0, $this->buildCidSet($presentGids));

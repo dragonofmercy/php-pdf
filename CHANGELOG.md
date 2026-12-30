@@ -59,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With auto page break on, a `cell()`, Markdown cell or `table()` row taller than the page left a blank page (or a page with only the table header) before it when it was already at the top of a page. It is now drawn there.
 - `table()` called from a header or footer callback no longer adds pages when auto page break is on.
 - `cell(markdown: true, h: ...)` lost its height when it moved to a new page.
+- Text copied from a PDF could contain a different character than the one written when a custom font draws both with the same glyph (spaces came out as non-breaking spaces with some CJK fonts). It now matches the original text.
+- `registerFontFamily()`: a damaged or malicious font with an invalid character table could exhaust the memory. It now throws a `PdfException`.
 
 ## [1.15.0] - 2026-12-29
 

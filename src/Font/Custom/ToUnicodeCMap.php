@@ -6,8 +6,9 @@ namespace DragonOfMercy\PhpPdf\Font\Custom;
 
 /**
  * Generates the textual content of a ToUnicode CMap stream per Adobe
- * Tech Note 5014. One bfchar entry per (codepoint, gid) pair from the
- * font's cmap, omitting GID 0. Non-BMP codepoints are encoded as
+ * Tech Note 5014. One bfchar entry per glyph reachable through the font's
+ * cmap, omitting GID 0. When several codepoints share a glyph, the one the
+ * document used wins, else the lowest. Non-BMP codepoints are encoded as
  * UTF-16 surrogate pairs in the destination.
  *
  * Phase 3a uses simple bfchar without bfrange compression.
@@ -21,8 +22,9 @@ final class ToUnicodeCMap
     /**
      * @param list<int> $cids restrict the mapping to these CIDs (the glyphs embedded in the
      *        subset); [] maps every glyph reachable through the font's cmap
+     * @param array<int, int> $usedCodepointByGid codepoint the document used for each glyph it shows
      */
-    public static function generate(ParsedTtf $font, array $cids = []): string
+    public static function generate(ParsedTtf $font, array $cids = [], array $usedCodepointByGid = []): string
     {
         $keep = array_flip($cids);
         $entries = [];
@@ -30,8 +32,9 @@ final class ToUnicodeCMap
             if ($gid === 0 || ($keep !== [] && !isset($keep[$gid]))) {
                 continue;
             }
-            $entries[$gid] = $codepoint;
+            $entries[$gid] = min($entries[$gid] ?? $codepoint, $codepoint);
         }
+        $entries = array_replace($entries, array_intersect_key($usedCodepointByGid, $entries));
         ksort($entries);
 
         $lines = [

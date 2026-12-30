@@ -6,7 +6,9 @@ namespace DragonOfMercy\PhpPdf\Tests\Unit\Font\Custom;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Font\Custom\OutlineFormat;
+use DragonOfMercy\PhpPdf\Font\Custom\SfntWriter;
 use DragonOfMercy\PhpPdf\Font\Custom\TtfParser;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class TtfParserTest extends TestCase
@@ -145,5 +147,45 @@ final class TtfParserTest extends TestCase
             }
         }
         self::fail("tag {$from} not found in table directory");
+    }
+
+    /** @return iterable<string, array{int, int, int, string}> */
+    public static function invalidCmapFormat12Groups(): iterable
+    {
+        // The font used by the test has 100 glyphs.
+        yield 'end before start' => [0x42, 0x41, 1, '0x42-0x41'];
+        yield 'end beyond Unicode' => [0x41, 0x7FFFFFFF, 1, '0x41-0x7FFFFFFF'];
+        yield 'last glyph missing' => [0x41, 0x43, 98, 'glyphs 98-100'];
+    }
+
+    #[DataProvider('invalidCmapFormat12Groups')]
+    public function testRejectsInvalidCmapFormat12Group(int $start, int $end, int $gid, string $expected): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage($expected);
+        TtfParser::parse(self::fontWithCmapFormat12Group($start, $end, $gid), 'X');
+    }
+
+    public function testAcceptsCmapFormat12GroupEndingOnTheLastGlyph(): void
+    {
+        $parsed = TtfParser::parse(self::fontWithCmapFormat12Group(0x10FFFE, 0x10FFFF, 98), 'X');
+
+        self::assertSame([0x10FFFE => 98, 0x10FFFF => 99], $parsed->cmap);
+    }
+
+    /** 100-glyph font whose only cmap subtable is a format 12 with one group. */
+    private static function fontWithCmapFormat12Group(int $start, int $end, int $gid): string
+    {
+        return SfntWriter::assemble("\x00\x01\x00\x00", [
+            'glyf' => "\x00\x00\x00\x00",
+            'head' => str_repeat("\x00", 18) . pack('n', 1000) . str_repeat("\x00", 34),
+            'hhea' => str_repeat("\x00", 34) . pack('n', 1),
+            'maxp' => pack('Nn', 0x00005000, 100),
+            'OS/2' => str_repeat("\x00", 96),
+            'post' => str_repeat("\x00", 32),
+            'name' => pack('nnn', 0, 1, 18) . pack('n6', 1, 0, 0, 6, 1, 0) . 'X',
+            'hmtx' => pack('nn', 500, 0),
+            'cmap' => pack('nnnnN', 0, 1, 3, 10, 12) . pack('nnNNN', 12, 0, 28, 0, 1) . pack('NNN', $start, $end, $gid),
+        ], 'X');
     }
 }
