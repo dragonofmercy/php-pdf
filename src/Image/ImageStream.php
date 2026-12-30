@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Image;
 
+use DragonOfMercy\PhpPdf\Writer\Object\BodyStream;
 use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
-use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 
 /**
  * PDF stream object that holds raw image bytes plus an XObject dictionary.
@@ -21,7 +21,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
  *
  * @internal
  */
-final readonly class ImageStream implements PdfObject
+final readonly class ImageStream implements BodyStream
 {
     public function __construct(
         private Dictionary $dictionary,

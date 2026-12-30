@@ -6,19 +6,21 @@ namespace DragonOfMercy\PhpPdf\Encryption;
 
 use DragonOfMercy\PhpPdf\Document\MetadataStream;
 use DragonOfMercy\PhpPdf\Exception\PdfException;
-use DragonOfMercy\PhpPdf\Image\ImageStream;
-use DragonOfMercy\PhpPdf\PdfA\EmbeddedFileStream;
 use DragonOfMercy\PhpPdf\Reader\ReadStream;
+use DragonOfMercy\PhpPdf\Writer\Object\BodyStream;
 use DragonOfMercy\PhpPdf\Writer\Object\CompressedStream;
 use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\HexString;
 use DragonOfMercy\PhpPdf\Writer\Object\IndirectObject;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfBoolean;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfNull;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
+use DragonOfMercy\PhpPdf\Writer\Object\RawValue;
 use DragonOfMercy\PhpPdf\Writer\Object\Stream;
 use DragonOfMercy\PhpPdf\Writer\Object\TextString;
 
@@ -70,7 +72,6 @@ final class ObjectTransformer
     private function transformValue(PdfObject $value): PdfObject
     {
         return match (true) {
-            $value instanceof Name, $value instanceof PdfNumber, $value instanceof PdfReference => $value,
             $value instanceof PdfString => $this->encryptBytes($value->value()),
             $value instanceof TextString => $this->encryptBytes("\xFE\xFF" . mb_convert_encoding($value->value(), 'UTF-16BE', 'UTF-8')),
             $value instanceof HexString => $this->encryptBytes(self::decodeHex($value->hex())),
@@ -79,12 +80,21 @@ final class ObjectTransformer
             $value instanceof Stream => $this->encryptRawStream($value->content()),
             $value instanceof ReadStream => $this->encryptReadStream($value),
             $value instanceof CompressedStream => $this->encryptCompressedStream($value),
-            $value instanceof ImageStream => $this->encryptImageStream($value),
-            $value instanceof EmbeddedFileStream => $this->encryptEmbeddedFileStream($value),
+            $value instanceof BodyStream => $this->encryptBodyStream($value),
             $value instanceof MetadataStream => $this->encryptRawStream($value->xmpContent())
                                                     ->withType('Metadata')
                                                     ->withSubtype('XML'),
-            default => $value,
+            // Values that carry no encrypted bytes. RawValue only holds numeric fragments
+            // here (font /W arrays, shading patterns): signing an encrypted document is refused.
+            $value instanceof Name,
+            $value instanceof PdfNumber,
+            $value instanceof PdfReference,
+            $value instanceof PdfBoolean,
+            $value instanceof PdfNull,
+            $value instanceof RawValue => $value,
+            default => throw new PdfException(
+                'ObjectTransformer: unexpected object type ' . $value::class . ' (cannot safely encrypt)',
+            ),
         };
     }
 
@@ -134,15 +144,9 @@ final class ObjectTransformer
         return new EncryptedStreamBytes($stream->streamDict(), $encrypted);
     }
 
-    private function encryptImageStream(ImageStream $stream): EncryptedStreamBytes
+    private function encryptBodyStream(BodyStream $stream): EncryptedStreamBytes
     {
-        $encrypted = $this->cipher->encrypt($stream->body(), $this->fileKey, $this->randomSource);
-        return new EncryptedStreamBytes($stream->dictionary(), $encrypted);
-    }
-
-    private function encryptEmbeddedFileStream(EmbeddedFileStream $stream): EncryptedStreamBytes
-    {
-        // The dictionary holds strings (/Params /ModDate and /CheckSum) that must be encrypted too.
+        // The dictionary can hold strings (image palette, embedded file /Params) that must be encrypted too.
         $encrypted = $this->cipher->encrypt($stream->body(), $this->fileKey, $this->randomSource);
         return new EncryptedStreamBytes($this->transformDictionary($stream->dictionary()), $encrypted);
     }

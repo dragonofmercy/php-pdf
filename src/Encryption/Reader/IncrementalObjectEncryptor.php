@@ -135,7 +135,7 @@ final readonly class IncrementalObjectEncryptor
                 $stmCipher,
             ),
             $value instanceof ImageStream => $this->encryptStreamBody(
-                $value->dictionary(),
+                $this->encryptDictionary($value->dictionary(), $strKey, $stmKey),
                 $value->body(),
                 $stmKey,
                 $stmCipher,

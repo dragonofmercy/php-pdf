@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Font\Custom;
 
+use DragonOfMercy\PhpPdf\Writer\Object\BodyStream;
 use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
-use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 
 /**
  * PDF stream object carrying a custom dictionary plus a verbatim body.
@@ -17,7 +17,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
  *
  * @internal
  */
-final readonly class FontStream implements PdfObject
+final readonly class FontStream implements BodyStream
 {
     public function __construct(
         private Dictionary $dictionary,

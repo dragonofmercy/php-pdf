@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\PdfA;
 
+use DragonOfMercy\PhpPdf\Writer\Object\BodyStream;
 use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
-use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 
 /**
  * An /EmbeddedFile stream: the given dictionary plus /Length and the raw file
@@ -15,7 +15,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
  *
  * @internal
  */
-final readonly class EmbeddedFileStream implements PdfObject
+final readonly class EmbeddedFileStream implements BodyStream
 {
     public function __construct(private Dictionary $dict, private string $bytes) {}
 

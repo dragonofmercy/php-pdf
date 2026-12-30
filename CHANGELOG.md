@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Markdown images accepted URLs and stream wrappers (`http://`, `php://`, `file://`, `phar:`) and network (UNC) paths. These now throw a `PdfException`; local paths and `data:` URIs still work.
 - Files added with `attachFile()` were silently dropped when the document was encrypted or used `addSignature()`, `addDocumentTimestamp()` or `enableLtv()`. They are now kept, and encrypted with the rest of the document.
 - `enablePdfUA()` combined with `addSignature()` or `addDocumentTimestamp()` now keeps the PDF/UA marker in the metadata.
+- Encrypted documents using a custom font (`registerFontFamily()`) or a palette PNG had unreadable fonts and wrong image colors. Both are now encrypted correctly, including palette PNGs added to an encrypted PDF with `PdfEditor`.
 
 ## [1.15.0] - 2026-12-29
 
