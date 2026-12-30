@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Tests\Golden;
 
+use DragonOfMercy\PhpPdf\Outline\Destination;
 use DragonOfMercy\PhpPdf\Tests\Support\VeraPdf;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
@@ -23,6 +24,14 @@ final class VeraPdfUa1Test extends TestCase
     public function testUaDocumentIsPdfUa1Compliant(): void
     {
         VeraPdf::assertCompliant('ua1', TaggingGoldenTest::buildUaDocument()->output());
+    }
+
+    public function testUaDocumentWithBookmarkIsPdfUa1Compliant(): void
+    {
+        $doc = TaggingGoldenTest::buildUaDocument();
+        $doc->outline()->add('Accessible heading', Destination::page(0));
+
+        VeraPdf::assertCompliant('ua1', $doc->output());
     }
 
     public function testUaLinksDocumentIsPdfUa1Compliant(): void

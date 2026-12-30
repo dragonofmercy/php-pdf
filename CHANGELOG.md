@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Accented and other non-ASCII text showed as garbled characters in bookmark titles, form fields (names, values, options, tooltips, button captions), attachment names and descriptions, and signature details (reason, location, contact, field name), and was misread in JavaScript actions. It now displays correctly.
 - Attachments added out of alphabetical order could be missed by viewers that look them up by name. They are now sorted.
 - `addDocumentScript()` no longer fails on a numeric name such as `'10'`.
+- Bookmarks combined with attachments, PDF/A, `enablePdfUA()` or `enableTagging()` produced a damaged PDF that failed PDF/A and PDF/UA validation. The file is now valid.
 
 ## [1.15.0] - 2026-12-29
 

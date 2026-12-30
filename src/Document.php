@@ -1467,13 +1467,14 @@ final class Document
      * appends the resulting /Outlines reference to the catalog dict. When no
      * outline was requested (or the root has no children) the catalog dict
      * is returned untouched and the object list is empty - the user pays
-     * nothing for an absent feature.
+     * nothing for an absent feature. The caller advances its own counter past the
+     * returned objects.
      *
      * @param  list<PdfReference> $pageRefs
      * @param  list<float>        $pageHeightsPt
      * @return array{0: Dictionary, 1: list<IndirectObject>}
      */
-    private function withOutlines(Dictionary $catalogDict, array $pageRefs, array $pageHeightsPt, int &$nextObjectNumber): array
+    private function withOutlines(Dictionary $catalogDict, array $pageRefs, array $pageHeightsPt, int $firstObjectNumber): array
     {
         if ($this->outlineRoot === null || !$this->outlineRoot->hasChildren()) {
             return [$catalogDict, []];
@@ -1483,7 +1484,7 @@ final class Document
             $this->outlineRoot,
             $pageRefs,
             $pageHeightsPt,
-            $nextObjectNumber,
+            $firstObjectNumber,
             'document outline',
         );
         $catalogDict = $catalogDict->withEntry(Name::of('Outlines'), $emit['outlinesRef']);

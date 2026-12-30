@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Tests\Golden;
 
 use DragonOfMercy\PhpPdf\Document;
+use DragonOfMercy\PhpPdf\Outline\Destination;
 use DragonOfMercy\PhpPdf\Tests\Support\VeraPdf;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -37,6 +38,11 @@ final class PdfA2ConformanceTest extends TestCase
             '2b' => ['2b', static fn (): Document => PdfA2bTest::buildDocument()],
             '2u' => ['2u', static fn (): Document => PdfA2uTest::buildDocument()],
             '3b' => ['3b', static fn (): Document => PdfA3bTest::buildDocument()],
+            '3b-bookmark' => ['3b', static function (): Document {
+                $doc = PdfA3bTest::buildDocument();
+                $doc->outline()->add('Invoice', Destination::page(0));
+                return $doc;
+            }],
             '2a' => ['2a', static fn (): Document => PdfA2aTest::buildDocument()],
             '3a' => ['3a', static fn (): Document => PdfA3aTest::buildDocument()],
             '2a-ua' => ['2a', static fn (): Document => PdfA2aUaTest::buildDocument()],
