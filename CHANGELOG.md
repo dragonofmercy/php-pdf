@@ -47,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Transparent palette PNGs with 16 colors or fewer threw "PNG filtered stream is truncated". They now work.
 - Markdown made of thousands of `[`, `![` or `*` could take minutes to render, and deeply nested quotes, lists or links could exhaust the memory. Nesting is now parsed up to 32 levels; anything deeper is kept as plain text.
 - Markdown links and images whose URL contains parentheses (`https://en.wikipedia.org/wiki/PHP_(language)`) are no longer cut at the first `)`. An empty target (`[a]()`) is kept as text instead of throwing.
+- `enableLtv()` read whatever address the certificate gave for its revocation list, including local files, and embedded any response, even an HTML error page. Only `http(s)` addresses are now used, and a response that is not a revocation list throws a `PdfException`.
+- `enableLtv()` with `HttpOcspValidationDataSource` embedded error responses, and asked about the wrong issuer when the certificate chain was out of order. Error responses now throw a `PdfException`, and the order no longer matters.
+- Timestamps obtained with `Tsa::http()` are now checked against the request: a response made for other data or another request throws a `PdfException`.
 
 ## [1.15.0] - 2026-12-29
 

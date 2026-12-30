@@ -9,16 +9,17 @@ use Symfony\Component\Process\Process;
 
 /**
  * Builds an ephemeral PKI with the openssl CLI for LTV tests: a root CA, a leaf
- * certificate issued by it that declares a CRL distribution point (a file:// URL
- * to the generated CRL), and a CRL signed by the root. Returns null when the
+ * certificate issued by it that declares a CRL distribution point, and a CRL
+ * signed by the root (returned as crlDer, never served at the declared URL). Returns null when the
  * openssl CLI is not on PATH so tests can skip.
  */
 final class TestPki
 {
     /**
+     * @param string $crlUrls openssl crlDistributionPoints value, e.g. "URI:http://a/x.crl"
      * @return array{rootPem: string, leafPem: string, leafP12: string, password: string, crlDer: string, dir: string}|null
      */
-    public static function issueWithCrl(): ?array
+    public static function issueWithCrl(string $crlUrls = 'URI:http://crl.example.com/leaf.crl'): ?array
     {
         $openssl = (new ExecutableFinder())->find('openssl');
         if ($openssl === null) {
@@ -36,12 +37,11 @@ final class TestPki
         };
 
         $crlPath = $dir . '/leaf.crl';
-        $crlUrl = 'file:///' . str_replace('\\', '/', $crlPath);
 
         file_put_contents($dir . '/index.txt', '');
         file_put_contents($dir . '/serial', "1000\n");
         file_put_contents($dir . '/crlnumber', "1000\n");
-        file_put_contents($dir . '/ca.cnf', self::caConfig($dir, $crlUrl));
+        file_put_contents($dir . '/ca.cnf', self::caConfig($dir, $crlUrls));
 
         if (!$run(['genrsa', '-out', $dir . '/root.key', '2048'])) {
             return null;
@@ -359,7 +359,7 @@ final class TestPki
         CNF;
     }
 
-    private static function caConfig(string $dir, string $crlUrl): string
+    private static function caConfig(string $dir, string $crlUrls): string
     {
         $d = str_replace('\\', '/', $dir);
         return <<<CNF
@@ -405,7 +405,7 @@ final class TestPki
         keyUsage = critical, digitalSignature, nonRepudiation
         subjectKeyIdentifier = hash
         authorityKeyIdentifier = keyid,issuer
-        crlDistributionPoints = URI:{$crlUrl}
+        crlDistributionPoints = {$crlUrls}
 
         CNF;
     }

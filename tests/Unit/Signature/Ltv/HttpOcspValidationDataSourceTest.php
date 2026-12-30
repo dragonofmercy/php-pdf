@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Tests\Unit\Signature\Ltv;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
+use DragonOfMercy\PhpPdf\Signature\Asn1\OcspRequestBuilder;
 use DragonOfMercy\PhpPdf\Signature\Ltv\CertificateChain;
 use DragonOfMercy\PhpPdf\Signature\Ltv\HttpOcspValidationDataSource;
 use DragonOfMercy\PhpPdf\Signature\Ltv\OcspClient;
+use DragonOfMercy\PhpPdf\Tests\Support\TestCertificate;
 use DragonOfMercy\PhpPdf\Tests\Support\TestPki;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class HttpOcspValidationDataSourceTest extends TestCase
@@ -25,7 +28,7 @@ final class HttpOcspValidationDataSourceTest extends TestCase
             public function request(string $ocspUrl, string $derRequest): string
             {
                 $this->seenUrl = $ocspUrl;
-                return "\x30\x03canned-ocsp";
+                return "\x30\x03\x0A\x01\x00";
             }
         };
         $source = new HttpOcspValidationDataSource($stub);
@@ -35,7 +38,7 @@ final class HttpOcspValidationDataSourceTest extends TestCase
         self::assertSame('http://ocsp.example.com/', $seenUrl);
         self::assertSame([], $material->crls);
         self::assertCount(1, $material->ocsps);
-        self::assertSame("\x30\x03canned-ocsp", $material->ocsps[0]);
+        self::assertSame("\x30\x03\x0A\x01\x00", $material->ocsps[0]);
         self::assertSame(
             [CertificateChain::pemToDer($pki['leafPem']), CertificateChain::pemToDer($pki['rootPem'])],
             $material->certificates,
@@ -59,5 +62,72 @@ final class HttpOcspValidationDataSourceTest extends TestCase
         $this->expectException(PdfException::class);
         $this->expectExceptionMessage('no OCSP responder URL');
         $source->collect([$pki['leafPem'], $pki['rootPem']]);
+    }
+
+    public function testPairsCertificateWithItsIssuerWhateverTheChainOrder(): void
+    {
+        $pki = $this->pki();
+        $unrelated = TestCertificate::generate()['certPem'];
+        $expected = OcspRequestBuilder::build(
+            CertificateChain::pemToDer($pki['leafPem']),
+            CertificateChain::pemToDer($pki['rootPem']),
+        );
+
+        foreach ([[$pki['leafPem'], $unrelated, $pki['rootPem']], [$pki['rootPem'], $pki['leafPem']]] as $chain) {
+            $client = $this->client("\x30\x03\x0A\x01\x00");
+            (new HttpOcspValidationDataSource($client))->collect($chain);
+            self::assertSame([$expected], $client->requests);
+        }
+    }
+
+    public function testThrowsWhenIssuerIsNotInChain(): void
+    {
+        $pki = $this->pki();
+        $client = $this->client("\x30\x03\x0A\x01\x00");
+
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessageMatches('~serial [0-9a-f]+ has no issuer in chain~');
+        (new HttpOcspValidationDataSource($client))->collect([$pki['leafPem'], TestCertificate::generate()['certPem']]);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function unusableResponses(): iterable
+    {
+        yield 'unauthorized' => ["\x30\x03\x0A\x01\x06", 'status 6'];
+        yield 'empty sequence' => ["\x30\x00", 'not an OCSP response'];
+        yield 'status outside the sequence' => ["\x30\x00\x0A\x01\x00", 'not an OCSP response'];
+        yield 'empty status' => ["\x30\x02\x0A\x00", 'not an OCSP response'];
+        yield 'html page' => ['<html><body>' . str_repeat('x', 200) . '</body></html>', 'not an OCSP response'];
+    }
+
+    #[DataProvider('unusableResponses')]
+    public function testRejectsUnusableResponse(string $response, string $message): void
+    {
+        $pki = $this->pki();
+
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage($message);
+        (new HttpOcspValidationDataSource($this->client($response)))->collect([$pki['leafPem'], $pki['rootPem']]);
+    }
+
+    /** @return array{rootPem: string, leafPem: string, ocspSignerPem: string, leafP12: string, password: string, ocspResponseDer: string, dir: string} */
+    private function pki(): array
+    {
+        return TestPki::issueWithOcsp() ?? self::markTestSkipped('openssl CLI unavailable');
+    }
+
+    /** @return OcspClient&object{requests: list<string>} */
+    private function client(string $response): OcspClient
+    {
+        return new class ($response) implements OcspClient {
+            /** @var list<string> */
+            public array $requests = [];
+            public function __construct(private readonly string $response) {}
+            public function request(string $ocspUrl, string $derRequest): string
+            {
+                $this->requests[] = $derRequest;
+                return $this->response;
+            }
+        };
     }
 }

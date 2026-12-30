@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Signature;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
+use DragonOfMercy\PhpPdf\Signature\Asn1\Der;
 use DragonOfMercy\PhpPdf\Signature\Asn1\TimeStampReqBuilder;
 use DragonOfMercy\PhpPdf\Signature\Asn1\TimeStampRespParser;
 
@@ -16,10 +17,15 @@ use DragonOfMercy\PhpPdf\Signature\Asn1\TimeStampRespParser;
  */
 final readonly class HttpTsaClient implements TsaClient
 {
+    /**
+     * @param (\Closure(string): string)|null $transport receives the DER request
+     *        and returns the DER response; null POSTs it to $url
+     */
     public function __construct(
         private string $url,
         private ?TsaBasicAuth $auth,
         private int $timeoutSeconds = 10,
+        private ?\Closure $transport = null,
     ) {}
 
     public function timestamp(string $messageImprint, string $hashOid): string
@@ -29,8 +35,15 @@ final readonly class HttpTsaClient implements TsaClient
         }
         $nonce = random_bytes(12);
         $request = TimeStampReqBuilder::build($messageImprint, $hashOid, $nonce);
-        $response = $this->post($request);
-        return TimeStampRespParser::extractToken($response);
+        $response = $this->transport === null ? $this->post($request) : ($this->transport)($request);
+        $token = TimeStampRespParser::extractToken($response);
+        if (!str_contains($token, TimeStampReqBuilder::messageImprint($messageImprint, $hashOid))) {
+            throw new PdfException('TSA token does not cover the requested digest ' . bin2hex($messageImprint));
+        }
+        if (!str_contains($token, Der::integerFromBytes($nonce))) {
+            throw new PdfException('TSA token does not contain the requested nonce ' . bin2hex($nonce));
+        }
+        return $token;
     }
 
     private function post(string $request): string

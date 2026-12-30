@@ -142,6 +142,9 @@ final class Der
             $length = $lengthByte;
         } else {
             $numOctets = $lengthByte & 0x7F;
+            if ($numOctets > 4) {
+                throw new PdfException("DER long-form length must use at most 4 octets, got {$numOctets}");
+            }
             if ($cursor + $numOctets > $len) {
                 throw new PdfException('DER truncated: cannot read long-form length');
             }
@@ -181,6 +184,9 @@ final class Der
      */
     public static function readOid(string $data, array $header): string
     {
+        if ($header['length'] === 0) {
+            throw new PdfException("DER OBJECT IDENTIFIER is empty at offset {$header['start']}");
+        }
         $bytes = substr($data, $header['valueStart'], $header['length']);
         $first = ord($bytes[0]);
         $arcs = [intdiv($first, 40), $first % 40];

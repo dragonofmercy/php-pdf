@@ -138,4 +138,18 @@ final class DerTest extends TestCase
         $h = Der::readHeader($der, 0);
         self::assertSame('1.2.840.113549.1.7.2', Der::readOid($der, $h));
     }
+
+    public function testReadHeaderRejectsLengthOverFourOctets(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('at most 4 octets, got 8');
+        Der::readHeader("\x30\x88\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF", 0);
+    }
+
+    public function testReadOidRejectsEmptyValue(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('OBJECT IDENTIFIER is empty');
+        Der::readOid("\x06\x00", Der::readHeader("\x06\x00", 0));
+    }
 }

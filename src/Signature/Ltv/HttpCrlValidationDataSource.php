@@ -8,15 +8,22 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
 
 /**
  * Default ValidationDataSource: embeds every certificate in the chain and, for
- * each non-root certificate, fetches the CRL named by its distribution point
- * over HTTP (or file://, via file_get_contents). CRL-only; OCSP is a later
- * phase. Network or parse failures throw rather than silently dropping
- * revocation data.
+ * each non-root certificate, fetches the CRL named by its first http(s)
+ * distribution point. Other schemes are ignored: the URLs come from the
+ * certificate, so they must never reach a local file or stream wrapper.
+ * CRL-only; see HttpOcspValidationDataSource for OCSP. Network or parse
+ * failures throw rather than silently dropping revocation data.
  *
  * @internal
  */
 final class HttpCrlValidationDataSource implements ValidationDataSource
 {
+    /**
+     * @param (\Closure(string): string)|null $fetch receives the CRL URL and
+     *        returns the response body; null fetches it over HTTP
+     */
+    public function __construct(private readonly ?\Closure $fetch = null) {}
+
     public function collect(array $chainPem): ValidationMaterial
     {
         $certs = [];
@@ -30,20 +37,33 @@ final class HttpCrlValidationDataSource implements ValidationDataSource
             if ($urls === []) {
                 throw new PdfException('Certificate has no CRL distribution point; cannot make it LTV');
             }
-            $crls[] = $this->fetchCrlDer($urls[0]);
+            $httpUrl = array_find($urls, static fn(string $url): bool => preg_match('~^https?://~i', $url) === 1);
+            if ($httpUrl === null) {
+                throw new PdfException("Certificate has no http(s) CRL distribution point, got '" . implode("', '", $urls) . "'");
+            }
+            $crls[] = $this->fetchCrlDer($httpUrl);
         }
         return ValidationMaterial::of($certs, $crls);
     }
 
     private function fetchCrlDer(string $url): string
     {
+        $body = $this->fetch === null ? self::httpGet($url) : ($this->fetch)($url);
+        if (str_starts_with(ltrim($body), '-----BEGIN X509 CRL-----')) {
+            $body = CertificateChain::pemToDer($body, 'X509 CRL');
+        }
+        if (!str_starts_with($body, "\x30")) {
+            throw new PdfException("Response from {$url} is not a CRL");
+        }
+        return $body;
+    }
+
+    private static function httpGet(string $url): string
+    {
         $context = stream_context_create(['http' => ['timeout' => 10]]);
         $body = @file_get_contents($url, false, $context);
         if ($body === false || $body === '') {
             throw new PdfException("Failed to fetch CRL from {$url}");
-        }
-        if (preg_match('~-----BEGIN X509 CRL-----~', $body) === 1) {
-            return CertificateChain::pemToDer($body, 'X509 CRL');
         }
         return $body;
     }
