@@ -155,7 +155,6 @@ final class TtfParserTest extends TestCase
         // The font used by the test has 100 glyphs.
         yield 'end before start' => [0x42, 0x41, 1, '0x42-0x41'];
         yield 'end beyond Unicode' => [0x41, 0x7FFFFFFF, 1, '0x41-0x7FFFFFFF'];
-        yield 'last glyph missing' => [0x41, 0x43, 98, 'glyphs 98-100'];
     }
 
     #[DataProvider('invalidCmapFormat12Groups')]
@@ -163,19 +162,41 @@ final class TtfParserTest extends TestCase
     {
         $this->expectException(PdfException::class);
         $this->expectExceptionMessage($expected);
-        TtfParser::parse(self::fontWithCmapFormat12Group($start, $end, $gid), 'X');
+        TtfParser::parse(self::fontWithCmapFormat12Groups([$start, $end, $gid]), 'X');
+    }
+
+    public function testCmapFormat12GroupPastTheLastGlyphKeepsTheExistingGlyphs(): void
+    {
+        $parsed = TtfParser::parse(self::fontWithCmapFormat12Groups([0x41, 0x44, 98], [0x50, 0x51, 100], [0x60, 0x60, 5]), 'X');
+
+        self::assertSame([0x41 => 98, 0x42 => 99, 0x60 => 5], $parsed->cmap);
+    }
+
+    public function testRejectsCmapFormat12GroupsCoveringMoreThanUnicode(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage("Invalid 'cmap' table in X");
+        TtfParser::parse(self::fontWithCmapFormat12Groups(...array_fill(0, 5000, [0, 0x10FFFF, 1])), 'X');
     }
 
     public function testAcceptsCmapFormat12GroupEndingOnTheLastGlyph(): void
     {
-        $parsed = TtfParser::parse(self::fontWithCmapFormat12Group(0x10FFFE, 0x10FFFF, 98), 'X');
+        $parsed = TtfParser::parse(self::fontWithCmapFormat12Groups([0x10FFFE, 0x10FFFF, 98]), 'X');
 
         self::assertSame([0x10FFFE => 98, 0x10FFFF => 99], $parsed->cmap);
     }
 
-    /** 100-glyph font whose only cmap subtable is a format 12 with one group. */
-    private static function fontWithCmapFormat12Group(int $start, int $end, int $gid): string
+    /**
+     * 100-glyph font whose only cmap subtable is a format 12.
+     *
+     * @param array{int, int, int} ...$groups first character, last character, first glyph
+     */
+    private static function fontWithCmapFormat12Groups(array ...$groups): string
     {
+        $packed = '';
+        foreach ($groups as [$start, $end, $gid]) {
+            $packed .= pack('NNN', $start, $end, $gid);
+        }
         return SfntWriter::assemble("\x00\x01\x00\x00", [
             'glyf' => "\x00\x00\x00\x00",
             'head' => str_repeat("\x00", 18) . pack('n', 1000) . str_repeat("\x00", 34),
@@ -185,7 +206,7 @@ final class TtfParserTest extends TestCase
             'post' => str_repeat("\x00", 32),
             'name' => pack('nnn', 0, 1, 18) . pack('n6', 1, 0, 0, 6, 1, 0) . 'X',
             'hmtx' => pack('nn', 500, 0),
-            'cmap' => pack('nnnnN', 0, 1, 3, 10, 12) . pack('nnNNN', 12, 0, 28, 0, 1) . pack('NNN', $start, $end, $gid),
+            'cmap' => pack('nnnnN', 0, 1, 3, 10, 12) . pack('nnNNN', 12, 0, 16 + strlen($packed), 0, count($groups)) . $packed,
         ], 'X');
     }
 }

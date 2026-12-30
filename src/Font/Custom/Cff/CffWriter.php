@@ -295,7 +295,13 @@ final class CffWriter
                 } elseif ($c === '-') {
                     $nibbles[] = 0x0e;
                 } elseif ($c === 'E') {
-                    $nibbles[] = 0x0b;
+                    // "E-" is a single nibble of its own.
+                    if ($s[$i + 1] === '-') {
+                        $nibbles[] = 0x0c;
+                        $i++;
+                    } else {
+                        $nibbles[] = 0x0b;
+                    }
                 }
             }
             $nibbles[] = 0x0f;

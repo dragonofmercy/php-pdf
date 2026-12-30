@@ -133,6 +133,25 @@ final class CffWriterTest extends TestCase
         self::assertSame([], $reparsed->namePrivate->localSubrs);
     }
 
+    /** @return iterable<string, array{float, string}> */
+    public static function realOperands(): iterable
+    {
+        yield 'negative exponent' => [5.0E-5, '1e5a0c5f'];
+        yield 'negative number, negative exponent' => [-2.5E-7, '1ee2a5c7ff'];
+        yield 'negative number' => [-2.5, '1ee2a5ff'];
+        yield 'positive exponent' => [1.0E+25, '1e1a0b25ff'];
+    }
+
+    #[DataProvider('realOperands')]
+    public function testEncodesRealOperand(float $value, string $expectedHex): void
+    {
+        $encode = new \ReflectionMethod(CffWriter::class, 'encodeOperand');
+        $bytes = $encode->invoke(new CffWriter(), $value);
+
+        self::assertIsString($bytes);
+        self::assertSame($expectedHex, bin2hex($bytes));
+    }
+
     public function testCidKeyedTopDictStartsWithRos(): void
     {
         $parsed = (new CffReader())->read($this->minimalNameKeyedCff('Cid', numGlyphs: 4), 'Cid');

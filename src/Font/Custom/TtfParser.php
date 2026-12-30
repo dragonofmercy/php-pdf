@@ -428,23 +428,21 @@ final class TtfParser
     {
         $numGroups = SfntReader::u32($bytes, $offset + 12);
         $result = [];
+        $covered = 0;
         for ($i = 0; $i < $numGroups; $i++) {
             $g = $offset + 16 + $i * 12;
             $start = SfntReader::u32($bytes, $g);
             $end = SfntReader::u32($bytes, $g + 4);
             $gidStart = SfntReader::u32($bytes, $g + 8);
-            $gidEnd = $gidStart + $end - $start;
-            if ($end < $start || $end > 0x10FFFF || $gidEnd >= $numGlyphs) {
-                throw new PdfException(sprintf(
-                    "Invalid 'cmap' table in %s: characters 0x%X-0x%X map to glyphs %d-%d of a font with %d glyphs",
-                    $ctx,
-                    $start,
-                    $end,
-                    $gidStart,
-                    $gidEnd,
-                    $numGlyphs,
-                ));
+            if ($end < $start || $end > 0x10FFFF) {
+                throw new PdfException(sprintf("Invalid 'cmap' table in %s: character range 0x%X-0x%X", $ctx, $start, $end));
             }
+            $covered += $end - $start + 1;
+            if ($covered > 0x110000) {
+                throw new PdfException("Invalid 'cmap' table in {$ctx}: overlapping ranges cover more than all of Unicode");
+            }
+            // Real fonts have groups running past the last glyph: ignore the excess.
+            $end = min($end, $start + $numGlyphs - 1 - $gidStart);
             for ($cp = $start; $cp <= $end; $cp++) {
                 $result[$cp] = $gidStart + ($cp - $start);
             }
