@@ -22,7 +22,7 @@ final class RendererFilterTest extends TestCase
         </svg>
         SVG;
         $meta = Parser::parse($svg);
-        $result = (new Renderer())->render($meta);
+        $result = (new Renderer(300))->render($meta);
         self::assertArrayHasKey('embeddedFilters', $result);
         self::assertCount(1, $result['embeddedFilters']);
         $bytes = $result['bytes'];
@@ -58,7 +58,7 @@ final class RendererFilterTest extends TestCase
         $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">'
             . '<filter id="f" x="0" y="0" width="1" height="1"/>'
             . '<rect width="1000" height="1" filter="url(#f)"/></svg>';
-        $result = (new Renderer())->render(Parser::parse($svg));
+        $result = (new Renderer(300))->render(Parser::parse($svg));
         self::assertSame(2000, $result['embeddedFilters'][0]->widthPx);
     }
 
@@ -96,7 +96,7 @@ final class RendererFilterTest extends TestCase
 
         $this->expectException(PdfException::class);
         $this->expectExceptionMessage('SVG filters are too heavy to rasterize: 16002500 pixel operations');
-        (new Renderer())->render(Parser::parse($svg));
+        (new Renderer(300))->render(Parser::parse($svg));
     }
 
     public function testDropShadowOnA1200PxElementIsWithinTheBudget(): void
@@ -115,7 +115,7 @@ final class RendererFilterTest extends TestCase
         $memoryLimit = (string) ini_get('memory_limit');
         ini_set('memory_limit', '-1'); // the budget alone, whatever memory the machine allows
         try {
-            (new Renderer())->render(Parser::parse($svg));
+            (new Renderer(300))->render(Parser::parse($svg));
             self::fail('Expected a PdfException');
         } catch (PdfException $e) {
             $prefix = 'SVG filters are too heavy to rasterize: ';
@@ -132,7 +132,7 @@ final class RendererFilterTest extends TestCase
     {
         $svg = static fn (int $size): string => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">'
             . '<filter id="f"><feOffset/></filter><rect width="' . $size . '" height="' . $size . '" filter="url(#f)"/></svg>';
-        $renderer = new Renderer();
+        $renderer = new Renderer(300);
         $memoryLimit = (string) ini_get('memory_limit');
         $limit = memory_get_usage(true) + 64 * 1024 * 1024;
         ini_set('memory_limit', (string) $limit);

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- SVG filters (blur, drop shadow) are now rasterized at 150 dpi instead of 300, which takes about four times less memory and time. Call `Document::setSvgFilterResolution(300)` to get the previous resolution.
+
 ### Fixed
 - AES-256 encrypted PDFs could be rejected with "invalid password" or open as garbage (about one password hash in eight was wrong). Reading valid AES-256 files from other tools no longer fails for the same reason.
 - SVG files could pull the content of local files into the PDF through external entities. External entities are no longer loaded; entities declared inside the SVG still work.

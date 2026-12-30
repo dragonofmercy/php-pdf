@@ -53,6 +53,7 @@ use DragonOfMercy\PhpPdf\Signature\SignatureFormat;
 use DragonOfMercy\PhpPdf\Signature\SignaturePatcher;
 use DragonOfMercy\PhpPdf\Signature\SigningCertificate;
 use DragonOfMercy\PhpPdf\Signature\Tsa;
+use DragonOfMercy\PhpPdf\Svg\Renderer;
 use DragonOfMercy\PhpPdf\Tagging\StructTreeEmitter;
 use DragonOfMercy\PhpPdf\Tagging\StructureTree;
 use DragonOfMercy\PhpPdf\Tagging\TaggingConformanceGuard;
@@ -143,7 +144,7 @@ final class Document
     private ?FontResolver $fontResolver = null;
 
     /** Raster resolution (DPI) used when rasterizing SVG filter subtrees. */
-    private int $svgFilterDpi = 300;
+    private int $svgFilterDpi = Renderer::DEFAULT_FILTER_DPI;
 
     private readonly GlyphUsage $glyphUsage;
 
@@ -376,7 +377,7 @@ final class Document
     /**
      * Sets the raster resolution (DPI) used when SVG filter subtrees are
      * rasterized into image XObjects. Higher values yield sharper filter
-     * output at the cost of larger PDFs. Initial value is 300. Each filtered
+     * output at the cost of larger PDFs. Initial value is 150. Each filtered
      * region is limited to 2000 px per side, and SVG files whose filters
      * are too heavy at this resolution throw a PdfException.
      */

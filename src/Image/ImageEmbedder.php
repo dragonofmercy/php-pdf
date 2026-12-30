@@ -58,7 +58,7 @@ final class ImageEmbedder
         ?FontRegistry $fontRegistry = null,
         array $fontRefs = [],
         ?FontResolver $fontResolver = null,
-        int $filterDpi = 300,
+        int $filterDpi = Renderer::DEFAULT_FILTER_DPI,
         bool $forbidsTransparency = false,
     ): array {
         return match ($image->format) {
@@ -311,7 +311,7 @@ final class ImageEmbedder
      * @param array<string, PdfReference> $fontRefs
      * @return list<IndirectObject>
      */
-    private function embedSvg(Image $image, int $objectNumber, FontRegistry $fontRegistry, array $fontRefs, ?FontResolver $fontResolver = null, int $filterDpi = 300, bool $forbidsTransparency = false): array
+    private function embedSvg(Image $image, int $objectNumber, FontRegistry $fontRegistry, array $fontRefs, ?FontResolver $fontResolver = null, int $filterDpi = Renderer::DEFAULT_FILTER_DPI, bool $forbidsTransparency = false): array
     {
         $meta = $image->metadata;
         if (!$meta instanceof SvgMetadata) {

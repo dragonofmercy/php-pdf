@@ -55,6 +55,8 @@ use DragonOfMercy\PhpPdf\Svg\TextPath\PathPolyline;
  */
 final class Renderer
 {
+    public const int DEFAULT_FILTER_DPI = 150;
+
     private const int MAX_FILTER_SIDE = 2000;
 
     private FontRegistry $fontRegistry;
@@ -90,7 +92,7 @@ final class Renderer
 
     private ?FontResolver $fontResolver = null;
 
-    public function __construct(private int $filterDpi = 300)
+    public function __construct(private int $filterDpi = self::DEFAULT_FILTER_DPI)
     {
         $this->metricsRegistry = new MetricsRegistry();
     }

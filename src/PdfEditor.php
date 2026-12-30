@@ -37,6 +37,7 @@ use DragonOfMercy\PhpPdf\Signature\SignatureAppearance;
 use DragonOfMercy\PhpPdf\Signature\SignatureFormat;
 use DragonOfMercy\PhpPdf\Signature\SigningCertificate;
 use DragonOfMercy\PhpPdf\Signature\Tsa;
+use DragonOfMercy\PhpPdf\Svg\Renderer;
 
 /**
  * Opens an existing PDF for modification. Changes are written as an APPENDED
@@ -681,7 +682,7 @@ final class PdfEditor
             fontRegistry: $this->fontRegistry,
             fontResolver: $this->fontResolver,
             imageRegistry: $this->imageRegistry,
-            svgFilterDpi: 300,
+            svgFilterDpi: Renderer::DEFAULT_FILTER_DPI,
             glyphUsage: $this->glyphUsage,
             unit: $this->unit,
             customFontFamilies: $this->customFontFamilies,

@@ -45,6 +45,27 @@ final class DocumentSvgFilterResolutionTest extends TestCase
         self::assertNotSame(strlen($lowPdf), strlen($highPdf));
     }
 
+    public function testDefaultResolutionIs150Dpi(): void
+    {
+        self::assertStringContainsString('/Width 150 /Height 150', self::filteredSquarePdf(new Document()));
+    }
+
+    public function testResolutionOf300DpiCanBeRestored(): void
+    {
+        $pdf = self::filteredSquarePdf((new Document())->setSvgFilterResolution(300));
+        self::assertStringContainsString('/Width 300 /Height 300', $pdf);
+    }
+
+    /** A filter region of exactly 72 x 72 viewBox units: one inch, so its raster side is the DPI. */
+    private static function filteredSquarePdf(Document $doc): string
+    {
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+            . '<filter id="f" x="0" y="0" width="1" height="1"><feOffset/></filter>'
+            . '<rect width="72" height="72" filter="url(#f)"/></svg>';
+        $doc->addPage()->image(Image::fromBytes($svg), 10, 10, 80, 80);
+        return $doc->output();
+    }
+
     public function testLowerResolutionKeepsHeavyFiltersWithinTheLimit(): void
     {
         $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><filter id="f">'
