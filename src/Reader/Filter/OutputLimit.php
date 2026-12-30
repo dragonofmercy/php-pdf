@@ -32,9 +32,15 @@ final readonly class OutputLimit
     /** Throws unless $bytes more can be allocated; $what names the oversized item. */
     public static function assertFits(int $bytes, string $what): void
     {
-        if (self::available() < self::HEAP_CHUNK_BYTES + $bytes) {
+        if (!self::fits($bytes)) {
             throw new PdfParseException("{$what} needs more memory than memory_limit (" . ini_get('memory_limit') . ') allows');
         }
+    }
+
+    /** Whether $bytes more can be allocated under memory_limit. */
+    public static function fits(int $bytes): bool
+    {
+        return self::available() >= self::HEAP_CHUNK_BYTES + $bytes;
     }
 
     private static function available(): int

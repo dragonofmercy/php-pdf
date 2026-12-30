@@ -99,6 +99,28 @@ final class RendererFilterTest extends TestCase
         (new Renderer())->render(Parser::parse($svg));
     }
 
+    public function testFilterThatDoesNotFitInMemoryThrows(): void
+    {
+        $svg = static fn (int $size): string => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">'
+            . '<filter id="f"><feOffset/></filter><rect width="' . $size . '" height="' . $size . '" filter="url(#f)"/></svg>';
+        $renderer = new Renderer();
+        $memoryLimit = (string) ini_get('memory_limit');
+        $limit = memory_get_usage(true) + 64 * 1024 * 1024;
+        ini_set('memory_limit', (string) $limit);
+        try {
+            self::assertCount(1, $renderer->render(Parser::parse($svg(10)))['embeddedFilters']);
+
+            // 1000 x 1000 px.
+            $this->expectException(PdfException::class);
+            $this->expectExceptionMessage(
+                "memory_limit ({$limit}) allows; lower the resolution with Document::setSvgFilterResolution() or raise memory_limit",
+            );
+            $renderer->render(Parser::parse($svg(200)));
+        } finally {
+            ini_set('memory_limit', $memoryLimit);
+        }
+    }
+
     /**
      * Everything is charged before anything is drawn, so these throw at once.
      */
@@ -111,11 +133,15 @@ final class RendererFilterTest extends TestCase
         $meta = Parser::parse($svg);
 
         $start = hrtime(true);
+        $memoryLimit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', '-1'); // the budget alone, whatever memory the machine allows
         try {
             (new Renderer())->render($meta);
             self::fail('Expected a PdfException');
         } catch (PdfException $e) {
             self::assertStringContainsString('SVG filters are too heavy', $e->getMessage());
+        } finally {
+            ini_set('memory_limit', $memoryLimit);
         }
         self::assertLessThan(1.0, (hrtime(true) - $start) / 1e9);
     }

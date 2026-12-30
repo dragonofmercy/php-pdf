@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `cell()` and `table()` failed with a PHP `TypeError` on text that is not valid UTF-8, such as Latin-1. They now throw a `PdfException`, and so does `markdown()`, which used to print `?` instead of the unreadable characters.
 - `Ean13`, `Ean8`, `Upca` and `Itf` accepted a line break after the digits. They now reject it as a non-digit.
 - SVG paths minified by tools such as SVGO (`a1 1 0 01.5.5`) threw "expects 7 numbers". They now work.
-- A small SVG could take minutes to render or exhaust the memory. Blur time no longer depends on the blur size, and SVG files whose filters are too heavy or whose stylesheet has more than 2000 rules now throw a `PdfException`. Lowering `setSvgFilterResolution()` makes heavy filters fit. SVG files with filters also render about twice as fast.
+- A small SVG could take minutes to render or exhaust the memory. Blur time no longer depends on the blur size, and SVG files whose filters are too heavy or whose stylesheet has more than 2000 rules now throw a `PdfException`. So do filters that would not fit in `memory_limit`, instead of a PHP fatal error. Lowering `setSvgFilterResolution()` makes heavy filters fit. SVG files with filters also render about twice as fast.
 - An SVG `viewBox` with infinite or absurdly large values now throws a `PdfException` instead of a `DivisionByZeroError`.
 
 ## [1.15.0] - 2026-12-29

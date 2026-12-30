@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DragonOfMercy\PhpPdf\Svg;
 
+use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Font;
 use DragonOfMercy\PhpPdf\Font\Custom\FontResolver;
 use DragonOfMercy\PhpPdf\Font\FontEngine;
@@ -11,6 +12,7 @@ use DragonOfMercy\PhpPdf\Font\FontRegistry;
 use DragonOfMercy\PhpPdf\Font\MetricsRegistry;
 use DragonOfMercy\PhpPdf\Font\StandardFontEngine;
 use DragonOfMercy\PhpPdf\Image\SvgMetadata;
+use DragonOfMercy\PhpPdf\Reader\Filter\OutputLimit;
 use DragonOfMercy\PhpPdf\Svg\PathCommand\ClosePath;
 use DragonOfMercy\PhpPdf\Svg\PathCommand\LineTo;
 use DragonOfMercy\PhpPdf\Svg\PathCommand\MoveTo;
@@ -23,6 +25,7 @@ use DragonOfMercy\PhpPdf\Svg\EmbeddedFilter;
 use DragonOfMercy\PhpPdf\Svg\EmbeddedMask;
 use DragonOfMercy\PhpPdf\Svg\FillRule;
 use DragonOfMercy\PhpPdf\Svg\Filter\ColorInterpolation;
+use DragonOfMercy\PhpPdf\Svg\Filter\FeDropShadow;
 use DragonOfMercy\PhpPdf\Svg\Filter\FeMerge;
 use DragonOfMercy\PhpPdf\Svg\Filter\FilterBudget;
 use DragonOfMercy\PhpPdf\Svg\Filter\FilterPipeline;
@@ -962,6 +965,12 @@ final class Renderer
         $hPx = max(1, (int) round($regionH * $pxPerUnit));
 
         $this->filterBudget->spend($wPx * $hPx * self::filterPasses($filter));
+        if (!OutputLimit::fits(self::filterPeakBytes($wPx * $hPx, $filter))) {
+            throw new PdfException(
+                "SVG filter region of {$wPx} x {$hPx} px needs more memory than memory_limit (" . ini_get('memory_limit')
+                . ') allows; lower the resolution with Document::setSvgFilterResolution() or raise memory_limit',
+            );
+        }
 
         // Child-local -> pixel (top-down): p -> (p - regionOrigin) * pxPerUnit.
         // compose(u) applies u first, so translate(-region) runs before scale.
@@ -1010,6 +1019,35 @@ final class Renderer
             $passes += $primitive instanceof FeMerge ? max(1, count($primitive->inputs)) : 1;
         }
         return $passes;
+    }
+
+    /**
+     * Estimates the peak memory of rasterizing and filtering one region.
+     */
+    private static function filterPeakBytes(int $pixels, SvgFilter $filter): int
+    {
+        // Buffers kept alive on top of the pipeline's own: named results, and two inside feDropShadow.
+        $kept = [];
+        $dropShadow = 0;
+        foreach ($filter->primitives as $primitive) {
+            if ($primitive->result !== null) {
+                $kept[$primitive->result] = true;
+            }
+            if ($primitive instanceof FeDropShadow) {
+                $dropShadow = 2;
+            }
+        }
+
+        // Measured: 400 to 1500 bytes per pixel, plus 65 to 250 per kept buffer. It varies because PHP
+        // sizes some arrays (16 bytes per value) to a power of two, and blocks above 1 MiB to 2 MiB steps.
+        $planeBytes = static function (int $values): int {
+            $bytes = 16 * $values;
+            $mebibyte = 1024 * 1024;
+            return $bytes <= $mebibyte ? $bytes : max(3 * $mebibyte, intdiv($bytes + 2 * $mebibyte - 1, 2 * $mebibyte) * 2 * $mebibyte);
+        };
+        $powerOfTwo = 2 ** (int) ceil(log($pixels, 2));
+
+        return (6 + count($kept) + $dropShadow) * (4 * $planeBytes($pixels) + 2 * $planeBytes($powerOfTwo));
     }
 
     /**
