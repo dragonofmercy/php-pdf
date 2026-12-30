@@ -6,12 +6,18 @@ namespace DragonOfMercy\PhpPdf\Tests\Unit\Signature\Ltv;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Signature\Ltv\HttpCrlValidationDataSource;
+use DragonOfMercy\PhpPdf\Tests\Support\FakeHttp;
 use DragonOfMercy\PhpPdf\Tests\Support\TestPki;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class HttpCrlValidationDataSourceTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        FakeHttp::$response = null;
+    }
+
     public function testFetchesFirstHttpUrlAndIgnoresOtherSchemes(): void
     {
         $pki = $this->pki('URI:ldap://ldap.example.com/cn=ca, URI:file:///etc/passwd, URI:http://crl.example.com/a.crl, URI:http://crl.example.com/b.crl');
@@ -71,6 +77,27 @@ final class HttpCrlValidationDataSourceTest extends TestCase
         $this->expectException(PdfException::class);
         $this->expectExceptionMessage('http://crl.example.com/leaf.crl is not a CRL');
         $source->collect([$pki['leafPem'], $pki['rootPem']]);
+    }
+
+    public function testDefaultFetchDoesNotFollowRedirects(): void
+    {
+        $pki = $this->pki();
+        FakeHttp::$response = ['body' => $pki['crlDer'], 'statusLine' => 'HTTP/1.1 200 OK'];
+
+        $material = (new HttpCrlValidationDataSource())->collect([$pki['leafPem'], $pki['rootPem']]);
+
+        self::assertSame([$pki['crlDer']], $material->crls);
+        self::assertSame(['http' => ['timeout' => 10, 'follow_location' => 0]], FakeHttp::$options);
+    }
+
+    public function testDefaultFetchRejectsRedirectAnswer(): void
+    {
+        $pki = $this->pki();
+        FakeHttp::$response = ['body' => $pki['crlDer'], 'statusLine' => 'HTTP/1.1 302 Found'];
+
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('Failed to fetch CRL from http://crl.example.com/leaf.crl');
+        (new HttpCrlValidationDataSource())->collect([$pki['leafPem'], $pki['rootPem']]);
     }
 
     /** @return array{rootPem: string, leafPem: string, leafP12: string, password: string, crlDer: string, dir: string} */

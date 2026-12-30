@@ -37,7 +37,7 @@ final readonly class HttpTsaClient implements TsaClient
         $request = TimeStampReqBuilder::build($messageImprint, $hashOid, $nonce);
         $response = $this->transport === null ? $this->post($request) : ($this->transport)($request);
         $token = TimeStampRespParser::extractToken($response);
-        if (!str_contains($token, TimeStampReqBuilder::messageImprint($messageImprint, $hashOid))) {
+        if (!str_contains($token, Der::octetString($messageImprint))) {
             throw new PdfException('TSA token does not cover the requested digest ' . bin2hex($messageImprint));
         }
         if (!str_contains($token, Der::integerFromBytes($nonce))) {
@@ -96,6 +96,7 @@ final readonly class HttpTsaClient implements TsaClient
             'content' => $request,
             'timeout' => $this->timeoutSeconds,
             'ignore_errors' => true,
+            'follow_location' => 0,
         ]]);
         $body = @file_get_contents($this->url, false, $context);
         if ($body === false) {

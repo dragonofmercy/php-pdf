@@ -8,10 +8,16 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Signature\Asn1\Der;
 use DragonOfMercy\PhpPdf\Signature\HttpTsaClient;
 use DragonOfMercy\PhpPdf\Signature\TsaHashAlgorithm;
+use DragonOfMercy\PhpPdf\Tests\Support\FakeHttp;
 use PHPUnit\Framework\TestCase;
 
 final class HttpTsaClientTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        FakeHttp::$response = null;
+    }
+
     public function testRejectsNonHttpUrl(): void
     {
         $client = new HttpTsaClient('ftp://example.invalid/tsr', null);
@@ -35,6 +41,35 @@ final class HttpTsaClientTest extends TestCase
 
             self::assertSame($token, $result);
         }
+    }
+
+    public function testAcceptsTokenThatOmitsTheHashAlgorithmNullParameters(): void
+    {
+        $token = '';
+        $client = $this->client(function (string $request) use (&$token): string {
+            $imprint = Der::sequence(
+                Der::sequence(Der::oid(TsaHashAlgorithm::SHA256->oid())),
+                Der::octetString(hash('sha256', 'x', true)),
+            );
+            $token = $this->token($imprint, $this->imprintAndNonce($request)[1]);
+            return $this->granted($token);
+        });
+
+        $result = $client->timestamp(hash('sha256', 'x', true), TsaHashAlgorithm::SHA256->oid());
+
+        self::assertSame($token, $result);
+    }
+
+    public function testStreamTransportDoesNotFollowRedirects(): void
+    {
+        FakeHttp::$response = ['body' => 'reply', 'statusLine' => 'HTTP/1.1 200 OK'];
+
+        // Private: only reached when ext-curl is missing.
+        $result = (new \ReflectionMethod(HttpTsaClient::class, 'postStream'))->invoke(new HttpTsaClient('https://tsa.example.com/tsr', null), 'request', []);
+
+        self::assertSame('reply', $result);
+        self::assertIsArray(FakeHttp::$options['http']);
+        self::assertSame(0, FakeHttp::$options['http']['follow_location'] ?? null);
     }
 
     public function testRejectsTokenForAnotherImprint(): void

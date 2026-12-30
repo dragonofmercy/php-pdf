@@ -11,6 +11,7 @@ use DragonOfMercy\PhpPdf\Exception\PdfException;
  * each non-root certificate, fetches the CRL named by its first http(s)
  * distribution point. Other schemes are ignored: the URLs come from the
  * certificate, so they must never reach a local file or stream wrapper.
+ * Redirects are not followed, for the same reason.
  * CRL-only; see HttpOcspValidationDataSource for OCSP. Network or parse
  * failures throw rather than silently dropping revocation data.
  *
@@ -60,9 +61,11 @@ final class HttpCrlValidationDataSource implements ValidationDataSource
 
     private static function httpGet(string $url): string
     {
-        $context = stream_context_create(['http' => ['timeout' => 10]]);
+        $context = stream_context_create(['http' => ['timeout' => 10, 'follow_location' => 0]]);
         $body = @file_get_contents($url, false, $context);
-        if ($body === false || $body === '') {
+        // An unfollowed redirect still returns its body, so check the status too.
+        $statusLine = http_get_last_response_headers()[0] ?? '';
+        if ($body === false || $body === '' || preg_match('~^HTTP/\S+ 3~', $statusLine) === 1) {
             throw new PdfException("Failed to fetch CRL from {$url}");
         }
         return $body;

@@ -25,19 +25,20 @@ final class TimeStampReqBuilder
 {
     public static function build(string $messageImprint, string $hashOid, string $nonce): string
     {
+        $algorithmIdentifier = Der::sequence(
+            Der::oid($hashOid),
+            Der::null(),
+        );
+        $imprint = Der::sequence(
+            $algorithmIdentifier,
+            Der::octetString($messageImprint),
+        );
+
         return Der::sequence(
             Der::integer(1),
-            self::messageImprint($messageImprint, $hashOid),
+            $imprint,
             Der::integerFromBytes($nonce),
             Der::boolean(true),
-        );
-    }
-
-    public static function messageImprint(string $digest, string $hashOid): string
-    {
-        return Der::sequence(
-            Der::sequence(Der::oid($hashOid), Der::null()),
-            Der::octetString($digest),
         );
     }
 }

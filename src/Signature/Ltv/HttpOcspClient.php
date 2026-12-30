@@ -66,6 +66,7 @@ final readonly class HttpOcspClient implements OcspClient
             'content' => $request,
             'timeout' => $this->timeoutSeconds,
             'ignore_errors' => true,
+            'follow_location' => 0,
         ]]);
         $body = @file_get_contents($url, false, $context);
         if ($body === false || $body === '') {
