@@ -58,4 +58,16 @@ final class DictionaryTest extends TestCase
         self::assertSame('<< /A 3 /B 2 >>', $dict->toBytes());
         self::assertSame('<< >>', Dictionary::fromEntries([])->toBytes());
     }
+
+    public function testWithoutRemovesKeysAndKeepsTheOrderOfTheOthers(): void
+    {
+        $dict = Dictionary::empty()
+            ->withEntry(Name::of('A'), PdfNumber::ofInt(1))
+            ->withEntry(Name::of('B C'), PdfNumber::ofInt(2))
+            ->withEntry(Name::of('D'), PdfNumber::ofInt(3))
+            ->withEntry(Name::of('E'), PdfNumber::ofInt(4));
+
+        self::assertSame('<< /A 1 /E 4 >>', $dict->without('B C', 'D', 'Missing')->toBytes());
+        self::assertSame('<< /A 1 /B#20C 2 /D 3 /E 4 >>', $dict->toBytes());
+    }
 }

@@ -62,6 +62,15 @@ final readonly class Dictionary implements PdfObject
         return new self($entries);
     }
 
+    public function without(string ...$keys): self
+    {
+        $entries = $this->entries;
+        foreach ($keys as $key) {
+            unset($entries[Name::of($key)->toBytes()]);
+        }
+        return new self($entries);
+    }
+
     public function toBytes(): string
     {
         if ($this->entries === []) {

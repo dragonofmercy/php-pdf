@@ -3,14 +3,13 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Encryption\Reader;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
+use DragonOfMercy\PhpPdf\Reader\DictReader;
 use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
-use DragonOfMercy\PhpPdf\Writer\Object\HexString;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfBoolean;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
-use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
 
 /**
  * Parsed view of a Standard-security-handler /Encrypt dictionary plus the
@@ -247,15 +246,7 @@ final readonly class EncryptionParams
      */
     private static function readBytes(?PdfObject $object, callable $resolve): string
     {
-        $value = self::resolved($object, $resolve);
-        if ($value instanceof PdfString) {
-            return $value->value();
-        }
-        if ($value instanceof HexString) {
-            $binary = hex2bin($value->hex());
-            return $binary === false ? '' : $binary;
-        }
-        return '';
+        return DictReader::stringBytes(self::resolved($object, $resolve)) ?? '';
     }
 
     /**

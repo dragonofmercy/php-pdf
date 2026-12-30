@@ -27,7 +27,7 @@ final readonly class LinkAnnotationPruner
      * @param array<int, IndirectObject> $latest objects already re-emitted in this revision, by object number
      * @return list<IndirectObject>
      */
-    public function prune(PdfReader $reader, array $survivingPageObjects, array $deletedPageObjects, array $latest = []): array
+    public function prune(PdfReader $reader, array $survivingPageObjects, array $deletedPageObjects, array $latest): array
     {
         if ($deletedPageObjects === []) {
             return [];
@@ -64,7 +64,7 @@ final readonly class LinkAnnotationPruner
             }
 
             if ($kept === []) {
-                $objects[] = IndirectObject::of($pageNum, 0, $this->dropKey($page, 'Annots'));
+                $objects[] = IndirectObject::of($pageNum, 0, $page->without('Annots'));
             } else {
                 $objects[] = IndirectObject::of($pageNum, 0, $page->withEntry(Name::of('Annots'), PdfArray::of(...$kept)));
             }
@@ -85,17 +85,5 @@ final readonly class LinkAnnotationPruner
             return false;
         }
         return DestinationTarget::dictTargetsDeleted($annot, $reader, $deleted);
-    }
-
-    private function dropKey(Dictionary $dict, string $key): Dictionary
-    {
-        $rebuilt = Dictionary::empty();
-        foreach ($dict->entries() as [$k, $v]) {
-            if ($k->value() === $key) {
-                continue;
-            }
-            $rebuilt = $rebuilt->withEntry($k, $v);
-        }
-        return $rebuilt;
     }
 }

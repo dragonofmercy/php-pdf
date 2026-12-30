@@ -30,7 +30,7 @@ final class LinkAnnotationPrunerTest extends TestCase
         self::assertNotNull($page1Obj);
         self::assertNotNull($page2Obj);
 
-        $objects = (new LinkAnnotationPruner())->prune($reader, [$page1Obj], [$page2Obj]);
+        $objects = (new LinkAnnotationPruner())->prune($reader, [$page1Obj], [$page2Obj], []);
 
         self::assertCount(1, $objects, 'Page 1 has one dangling link -> re-emitted once');
         $annots = $objects[0]->dictionaryPayload()->get(Name::of('Annots'));
@@ -50,7 +50,7 @@ final class LinkAnnotationPrunerTest extends TestCase
         self::assertNotNull($page1Obj);
         self::assertNotNull($page2Obj);
 
-        $objects = (new LinkAnnotationPruner())->prune($reader, [$page1Obj], [$page2Obj]);
+        $objects = (new LinkAnnotationPruner())->prune($reader, [$page1Obj], [$page2Obj], []);
         self::assertSame([], $objects);
     }
 }

@@ -138,7 +138,7 @@ final readonly class OutlinePruner
             if ($childSurvivors !== []) {
                 $dict = $dict->withEntry(Name::of('Count'), PdfNumber::ofInt($this->countDescendants($childSurvivors, $items)));
             } else {
-                $dict = $this->dropKey($dict, 'Count');
+                $dict = $dict->without('Count');
             }
 
             $objects[] = IndirectObject::of($num, 0, $dict);
@@ -163,20 +163,8 @@ final readonly class OutlinePruner
     private function setOrDrop(Dictionary $dict, string $key, ?int $objectNumber): Dictionary
     {
         if ($objectNumber === null) {
-            return $this->dropKey($dict, $key);
+            return $dict->without($key);
         }
         return $dict->withEntry(Name::of($key), PdfReference::to($objectNumber, 0));
-    }
-
-    private function dropKey(Dictionary $dict, string $key): Dictionary
-    {
-        $rebuilt = Dictionary::empty();
-        foreach ($dict->entries() as [$k, $v]) {
-            if ($k->value() === $key) {
-                continue;
-            }
-            $rebuilt = $rebuilt->withEntry($k, $v);
-        }
-        return $rebuilt;
     }
 }

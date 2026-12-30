@@ -109,14 +109,7 @@ final readonly class NamedDestinationPruner
             $kept[] = $dest;
         }
         if ($changed) {
-            $rebuilt = Dictionary::empty();
-            foreach ($node->entries() as [$k, $v]) {
-                if ($k->value() === 'Names' || $k->value() === 'Limits') {
-                    continue;
-                }
-                $rebuilt = $rebuilt->withEntry($k, $v);
-            }
-            $rebuilt = $rebuilt->withEntry(Name::of('Names'), PdfArray::of(...$kept));
+            $rebuilt = $node->without('Names', 'Limits')->withEntry(Name::of('Names'), PdfArray::of(...$kept));
             $objects[] = IndirectObject::of($nodeRef->objectNumber, 0, $rebuilt);
         }
     }

@@ -95,7 +95,8 @@ final class PngFilters
         return $out;
     }
 
-    private static function paeth(int $a, int $b, int $c): int
+    /** PNG Paeth predictor of a byte from its left, upper and upper-left neighbours. */
+    public static function paeth(int $a, int $b, int $c): int
     {
         $p = $a + $b - $c;
         $pa = abs($p - $a);

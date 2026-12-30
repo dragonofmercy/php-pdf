@@ -401,15 +401,7 @@ final class EditRevisionBuilder
                 throw new PdfException('The opened PDF has no indirect /Root reference');
             }
             $this->guardGenerationZero($rootRef->objectNumber, '/Root');
-            $catalogDict = $this->latestCatalogDict($newObjects);
-            $rebuilt = Dictionary::empty();
-            foreach ($catalogDict->entries() as [$key, $value]) {
-                if ($key->value() === 'Outlines') {
-                    continue;
-                }
-                $rebuilt = $rebuilt->withEntry($key, $value);
-            }
-            $newObjects[] = IndirectObject::of($rootRef->objectNumber, 0, $rebuilt);
+            $newObjects[] = IndirectObject::of($rootRef->objectNumber, 0, $this->latestCatalogDict($newObjects)->without('Outlines'));
         }
         return $result['nextNumber'];
     }
@@ -703,19 +695,12 @@ final class EditRevisionBuilder
 
         if ($kept === []) {
             // Drop /AcroForm from the latest catalog.
-            $catalogDict = $this->latestCatalogDict($newObjects);
-            $rebuilt = Dictionary::empty();
-            foreach ($catalogDict->entries() as [$key, $value]) {
-                if ($key->value() === 'AcroForm') {
-                    continue;
-                }
-                $rebuilt = $rebuilt->withEntry($key, $value);
-            }
+            $catalogDict = $this->latestCatalogDict($newObjects)->without('AcroForm');
             $rootRef = $this->reader->trailer()->get(Name::of('Root'));
             if (!$rootRef instanceof PdfReference) {
                 throw new PdfException('The opened PDF has no indirect /Root reference');
             }
-            $newObjects[] = IndirectObject::of($rootRef->objectNumber, 0, $rebuilt);
+            $newObjects[] = IndirectObject::of($rootRef->objectNumber, 0, $catalogDict);
             return;
         }
 

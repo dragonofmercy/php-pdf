@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Reader\Filter;
 
 use DragonOfMercy\PhpPdf\Exception\PdfParseException;
+use DragonOfMercy\PhpPdf\Image\PngFilters;
 
 /**
  * Reverses TIFF predictor 2 and PNG predictors 10-15 (PDF 1.7 7.4.4.4).
@@ -81,35 +82,27 @@ final readonly class PredictorDecoder
             }
             $filter = ord($data[$offset]);
             $row = substr($data, $offset + 1, $rowLength);
-            for ($i = 0; $i < $rowLength; $i++) {
-                $left = $i >= $bytesPerPixel ? ord($row[$i - $bytesPerPixel]) : 0;
-                $up = ord($previous[$i]);
-                $upLeft = $i >= $bytesPerPixel ? ord($previous[$i - $bytesPerPixel]) : 0;
-                $row[$i] = chr((ord($row[$i]) + match ($filter) {
-                    0 => 0,
-                    1 => $left,
-                    2 => $up,
-                    3 => intdiv($left + $up, 2),
-                    4 => self::paeth($left, $up, $upLeft),
-                    default => throw new PdfParseException("Unknown PNG predictor filter byte {$filter} at offset {$offset}"),
-                }) & 0xFF);
+            if ($filter === 2) { // Up, the usual filter of cross-reference streams
+                for ($i = 0; $i < $rowLength; $i++) {
+                    $row[$i] = chr((ord($row[$i]) + ord($previous[$i])) & 0xFF);
+                }
+            } elseif ($filter !== 0) {
+                for ($i = 0; $i < $rowLength; $i++) {
+                    $left = $i >= $bytesPerPixel ? ord($row[$i - $bytesPerPixel]) : 0;
+                    $up = ord($previous[$i]);
+                    $upLeft = $i >= $bytesPerPixel ? ord($previous[$i - $bytesPerPixel]) : 0;
+                    $row[$i] = chr((ord($row[$i]) + match ($filter) {
+                        1 => $left,
+                        3 => intdiv($left + $up, 2),
+                        4 => PngFilters::paeth($left, $up, $upLeft),
+                        default => throw new PdfParseException("Unknown PNG predictor filter byte {$filter} at offset {$offset}"),
+                    }) & 0xFF);
+                }
             }
             $out .= $row;
             $previous = $row;
             $offset += 1 + $rowLength;
         }
         return $out;
-    }
-
-    private static function paeth(int $left, int $up, int $upLeft): int
-    {
-        $p = $left + $up - $upLeft;
-        $pa = abs($p - $left);
-        $pb = abs($p - $up);
-        $pc = abs($p - $upLeft);
-        if ($pa <= $pb && $pa <= $pc) {
-            return $left;
-        }
-        return $pb <= $pc ? $up : $upLeft;
     }
 }

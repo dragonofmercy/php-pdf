@@ -72,6 +72,14 @@ final class ObjectTransformer
     private function transformValue(PdfObject $value): PdfObject
     {
         return match (true) {
+            // Values that carry no encrypted bytes. RawValue only holds numeric fragments
+            // here (font /W arrays, shading patterns): signing an encrypted document is refused.
+            $value instanceof Name,
+            $value instanceof PdfNumber,
+            $value instanceof PdfReference,
+            $value instanceof PdfBoolean,
+            $value instanceof PdfNull,
+            $value instanceof RawValue => $value,
             $value instanceof PdfString => $this->encryptBytes($value->value()),
             $value instanceof TextString => $this->encryptBytes($value->encodedValue()),
             $value instanceof HexString => $this->encryptBytes($value->bytes('encryption')),
@@ -84,14 +92,6 @@ final class ObjectTransformer
             $value instanceof MetadataStream => $this->encryptRawStream($value->xmpContent())
                                                     ->withType('Metadata')
                                                     ->withSubtype('XML'),
-            // Values that carry no encrypted bytes. RawValue only holds numeric fragments
-            // here (font /W arrays, shading patterns): signing an encrypted document is refused.
-            $value instanceof Name,
-            $value instanceof PdfNumber,
-            $value instanceof PdfReference,
-            $value instanceof PdfBoolean,
-            $value instanceof PdfNull,
-            $value instanceof RawValue => $value,
             default => throw new PdfException(
                 'ObjectTransformer: unexpected object type ' . $value::class . ' (cannot safely encrypt)',
             ),
