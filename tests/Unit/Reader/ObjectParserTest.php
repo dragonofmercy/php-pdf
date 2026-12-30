@@ -17,6 +17,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
+use DragonOfMercy\PhpPdf\Reader\ReadStream;
 use PHPUnit\Framework\TestCase;
 
 final class ObjectParserTest extends TestCase
@@ -101,5 +102,25 @@ final class ObjectParserTest extends TestCase
     {
         $this->expectException(PdfParseException::class);
         self::parse('endobj');
+    }
+
+    public function testParsesDictionaryWithManyKeys(): void
+    {
+        $source = '<<';
+        for ($i = 0; $i < 20_000; $i++) {
+            $source .= " /K{$i} {$i}";
+        }
+        $dict = self::parse($source . ' /K0 -1 >>');
+        self::assertInstanceOf(Dictionary::class, $dict);
+        self::assertCount(20_000, $dict->entries());
+        self::assertEquals(PdfNumber::ofInt(-1), $dict->get(Name::of('K0')));
+        self::assertEquals(PdfNumber::ofInt(19_999), $dict->get(Name::of('K19999')));
+    }
+
+    public function testOverflowingStreamLengthFallsBackToEndstreamScan(): void
+    {
+        $stream = self::parse("<< /Length 9223372036854775807 >>\nstream\nabc\nendstream");
+        self::assertInstanceOf(ReadStream::class, $stream);
+        self::assertSame('abc', $stream->rawData());
     }
 }

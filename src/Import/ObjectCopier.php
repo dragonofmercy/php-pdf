@@ -81,11 +81,11 @@ final class ObjectCopier
 
     private function copyDictionary(Dictionary $dict): Dictionary
     {
-        $copied = Dictionary::empty();
+        $entries = [];
         foreach ($dict->entries() as [$name, $value]) {
-            $copied = $copied->withEntry($name, $this->copyValue($value));
+            $entries[] = [$name, $this->copyValue($value)];
         }
-        return $copied;
+        return Dictionary::fromEntries($entries);
     }
 
     private function mapReference(PdfReference $reference): PdfReference

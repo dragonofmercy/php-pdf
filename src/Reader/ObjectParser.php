@@ -127,7 +127,7 @@ final readonly class ObjectParser
 
     private function parseDictionaryThenMaybeStream(): PdfObject
     {
-        $dict = Dictionary::empty();
+        $entries = [];
         while (true) {
             $token = $this->lexer->next();
             if ($token->type === TokenType::DictClose) {
@@ -136,8 +136,9 @@ final readonly class ObjectParser
             if ($token->type !== TokenType::Name) {
                 throw new PdfParseException("Expected a name as dictionary key at offset {$token->offset}, got '{$token->lexeme}'");
             }
-            $dict = $dict->withEntry(Name::of($token->lexeme), $this->parseObject());
+            $entries[] = [Name::of($token->lexeme), $this->parseObject()];
         }
+        $dict = Dictionary::fromEntries($entries);
         if (!$this->lexer->peek()->isKeyword('stream')) {
             return $dict;
         }
@@ -151,7 +152,7 @@ final readonly class ObjectParser
 
         $data = null;
         $declared = $this->declaredLength($dict);
-        if ($declared !== null && $declared >= 0) {
+        if ($declared !== null && $declared >= 0 && $declared <= $this->lexer->length() - $dataStart) {
             $endstreamAt = $this->endstreamAt($dataStart + $declared);
             if ($endstreamAt !== null) {
                 $data = $this->lexer->slice($dataStart, $declared);

@@ -282,6 +282,9 @@ final class PdfReader
 
     private function parseAt(int $relativeOffset, int $expectedNumber): PdfObject
     {
+        if ($relativeOffset < 0 || $relativeOffset > strlen($this->bytes)) {
+            throw new PdfParseException("Object {$expectedNumber} has xref offset {$relativeOffset}, which is outside the file");
+        }
         $absolute = $this->headerOffset + $relativeOffset;
         try {
             $object = $this->objectParser->parseIndirectObjectAt($absolute);

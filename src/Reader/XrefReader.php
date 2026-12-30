@@ -49,11 +49,13 @@ final readonly class XrefReader
             foreach ($section->entries as $objectNumber => $entry) {
                 $entries[$objectNumber] ??= $entry; // first seen (newest revision) wins
             }
+            $trailerEntries = $trailer->entries();
             foreach ($section->trailer->entries() as [$name, $value]) {
                 if ($trailer->get($name) === null) {
-                    $trailer = $trailer->withEntry($name, $value);
+                    $trailerEntries[] = [$name, $value];
                 }
             }
+            $trailer = Dictionary::fromEntries($trailerEntries);
             // hybrid-reference file: the /XRefStm section supplements this
             // revision and must be consulted BEFORE older /Prev revisions
             $xrefStm = DictReader::int($section->trailer, 'XRefStm');

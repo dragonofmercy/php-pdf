@@ -13,6 +13,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfNull;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class PdfReaderTest extends TestCase
@@ -196,5 +197,23 @@ final class PdfReaderTest extends TestCase
         $stream = $reader->object(4);
         self::assertInstanceOf(ReadStream::class, $stream);
         self::assertSame('decoded ok', $reader->decodeStream($stream));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function outOfRangeXrefOffsets(): iterable
+    {
+        yield 'negative' => ['-4000000'];
+        yield 'overflowing' => ['9223372036854775807'];
+        yield 'past the end' => ['0000400000'];
+    }
+
+    #[DataProvider('outOfRangeXrefOffsets')]
+    public function testOutOfRangeXrefOffsetThrows(string $offset): void
+    {
+        $pdf = "JUNK\n%PDF-1.4\nxref\n1 1\n{$offset} 00000 n \ntrailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n9\n%%EOF\n";
+        $reader = PdfReader::fromBytes($pdf);
+        $this->expectException(PdfParseException::class);
+        $this->expectExceptionMessage('outside the file');
+        $reader->object(1);
     }
 }

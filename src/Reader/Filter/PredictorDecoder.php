@@ -17,42 +17,57 @@ final readonly class PredictorDecoder
 {
     public static function apply(string $data, int $predictor, int $colors, int $bitsPerComponent, int $columns): string
     {
+        if ($colors < 1) {
+            throw new PdfParseException("Predictor colors must be at least 1, got {$colors}");
+        }
+        if ($columns < 1) {
+            throw new PdfParseException("Predictor columns must be at least 1, got {$columns}");
+        }
+        if (!in_array($bitsPerComponent, [1, 2, 4, 8, 16], true)) {
+            throw new PdfParseException("Predictor bits per component must be 1, 2, 4, 8 or 16, got {$bitsPerComponent}");
+        }
+        if ($data === '') {
+            return '';
+        }
+        // a float on overflow, so compare before casting
+        $rowLength = ceil($colors * $bitsPerComponent * $columns / 8);
+        if ($rowLength > strlen($data)) {
+            throw new PdfParseException(sprintf('Truncated predictor row: need %.0f bytes, have %d', $rowLength, strlen($data)));
+        }
         if ($predictor === 2) {
-            return self::applyTiff($data, $colors, $bitsPerComponent, $columns);
+            return self::applyTiff($data, $colors, $bitsPerComponent, (int) $rowLength);
         }
         if ($predictor >= 10 && $predictor <= 15) {
-            return self::applyPng($data, $colors, $bitsPerComponent, $columns);
+            return self::applyPng($data, $colors, $bitsPerComponent, (int) $rowLength);
         }
         throw new PdfParseException("Unsupported predictor {$predictor}");
     }
 
-    private static function applyTiff(string $data, int $colors, int $bitsPerComponent, int $columns): string
+    private static function applyTiff(string $data, int $colors, int $bitsPerComponent, int $rowLength): string
     {
         if ($bitsPerComponent !== 8) {
             throw new PdfParseException("TIFF predictor supports only 8 bits per component, got {$bitsPerComponent}");
         }
-        $rowLength = $colors * $columns;
         $out = '';
         $offset = 0;
         $length = strlen($data);
         while ($offset < $length) {
-            $rowBytes = self::unpackBytes(substr($data, $offset, $rowLength), $offset);
-            $count = count($rowBytes);
+            $row = substr($data, $offset, $rowLength);
+            $count = strlen($row);
             for ($i = $colors; $i < $count; $i++) {
-                $rowBytes[$i] = ($rowBytes[$i] + $rowBytes[$i - $colors]) & 0xFF;
+                $row[$i] = chr((ord($row[$i]) + ord($row[$i - $colors])) & 0xFF);
             }
-            $out .= pack('C*', ...$rowBytes);
+            $out .= $row;
             $offset += $rowLength;
         }
         return $out;
     }
 
-    private static function applyPng(string $data, int $colors, int $bitsPerComponent, int $columns): string
+    private static function applyPng(string $data, int $colors, int $bitsPerComponent, int $rowLength): string
     {
         $bytesPerPixel = max(1, intdiv($colors * $bitsPerComponent, 8));
-        $rowLength = (int) ceil($colors * $bitsPerComponent * $columns / 8);
         $out = '';
-        $previous = array_fill(0, $rowLength, 0);
+        $previous = str_repeat("\x00", $rowLength);
         $offset = 0;
         $length = strlen($data);
         while ($offset < $length) {
@@ -65,21 +80,21 @@ final readonly class PredictorDecoder
                 ));
             }
             $filter = ord($data[$offset]);
-            $row = self::unpackBytes(substr($data, $offset + 1, $rowLength), $offset);
+            $row = substr($data, $offset + 1, $rowLength);
             for ($i = 0; $i < $rowLength; $i++) {
-                $left = $i >= $bytesPerPixel ? $row[$i - $bytesPerPixel] : 0;
-                $up = $previous[$i];
-                $upLeft = $i >= $bytesPerPixel ? $previous[$i - $bytesPerPixel] : 0;
-                $row[$i] = ($row[$i] + match ($filter) {
+                $left = $i >= $bytesPerPixel ? ord($row[$i - $bytesPerPixel]) : 0;
+                $up = ord($previous[$i]);
+                $upLeft = $i >= $bytesPerPixel ? ord($previous[$i - $bytesPerPixel]) : 0;
+                $row[$i] = chr((ord($row[$i]) + match ($filter) {
                     0 => 0,
                     1 => $left,
                     2 => $up,
                     3 => intdiv($left + $up, 2),
                     4 => self::paeth($left, $up, $upLeft),
                     default => throw new PdfParseException("Unknown PNG predictor filter byte {$filter} at offset {$offset}"),
-                }) & 0xFF;
+                }) & 0xFF);
             }
-            $out .= pack('C*', ...$row);
+            $out .= $row;
             $previous = $row;
             $offset += 1 + $rowLength;
         }
@@ -96,28 +111,5 @@ final readonly class PredictorDecoder
             return $left;
         }
         return $pb <= $pc ? $up : $upLeft;
-    }
-
-    /**
-     * Unpack a byte string into an array of unsigned integers.
-     * The 'C*' format always produces int values; each element is validated
-     * with is_int() so that PHPStan can infer int[] instead of mixed[].
-     *
-     * @return int[]
-     */
-    private static function unpackBytes(string $bytes, int $offsetForError): array
-    {
-        $unpacked = unpack('C*', $bytes);
-        if ($unpacked === false) {
-            throw new PdfParseException("Failed to unpack bytes at offset {$offsetForError}");
-        }
-        $result = [];
-        foreach (array_values($unpacked) as $b) {
-            if (!is_int($b)) {
-                throw new PdfParseException("Unexpected non-integer byte value at offset {$offsetForError}");
-            }
-            $result[] = $b;
-        }
-        return $result;
     }
 }

@@ -47,4 +47,15 @@ final class DictionaryTest extends TestCase
             ->withEntry(Name::of('A'), PdfNumber::ofInt(3));
         self::assertSame('<< /A 3 /B 2 >>', $dict->toBytes());
     }
+
+    public function testFromEntriesMatchesRepeatedWithEntry(): void
+    {
+        $dict = Dictionary::fromEntries([
+            [Name::of('A'), PdfNumber::ofInt(1)],
+            [Name::of('B'), PdfNumber::ofInt(2)],
+            [Name::of('A'), PdfNumber::ofInt(3)],
+        ]);
+        self::assertSame('<< /A 3 /B 2 >>', $dict->toBytes());
+        self::assertSame('<< >>', Dictionary::fromEntries([])->toBytes());
+    }
 }

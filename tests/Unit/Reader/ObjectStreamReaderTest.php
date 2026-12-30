@@ -10,6 +10,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ObjectStreamReaderTest extends TestCase
@@ -53,5 +54,23 @@ final class ObjectStreamReaderTest extends TestCase
         $reader = new ObjectStreamReader('12 /NotANumber x', count: 1, first: 16);
         $this->expectException(PdfParseException::class);
         $reader->objectAt(0);
+    }
+
+    /** @return iterable<string, array{string, int}> */
+    public static function outOfRangeOffsets(): iterable
+    {
+        yield 'negative offset' => ['12 -4000000 42', 12];
+        yield 'overflowing offset' => ['12 9223372036854775807 42', 23];
+        yield 'negative first' => ['12 0 42', -4000000];
+        yield 'overflowing first' => ['12 1 42', PHP_INT_MAX];
+        yield 'sum past the end' => ['12 6 42', 5];
+    }
+
+    #[DataProvider('outOfRangeOffsets')]
+    public function testOutOfRangeObjectOffsetThrows(string $data, int $first): void
+    {
+        $this->expectException(PdfParseException::class);
+        $this->expectExceptionMessage('outside the object stream');
+        (new ObjectStreamReader($data, count: 1, first: $first))->objectAt(0);
     }
 }

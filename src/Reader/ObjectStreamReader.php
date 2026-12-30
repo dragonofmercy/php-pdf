@@ -27,7 +27,12 @@ final class ObjectStreamReader
 
     public function objectAt(int $index): PdfObject
     {
-        $lexer = new Lexer($this->data, $this->first + $this->pairAt($index)[1]);
+        $offset = $this->pairAt($index)[1];
+        $length = strlen($this->data);
+        if ($this->first < 0 || $this->first > $length || $offset < 0 || $offset > $length - $this->first) {
+            throw new PdfParseException("Object at index {$index} is outside the object stream: /First {$this->first}, offset {$offset}, {$length} bytes");
+        }
+        $lexer = new Lexer($this->data, $this->first + $offset);
         return (new ObjectParser($lexer))->parseObject();
     }
 

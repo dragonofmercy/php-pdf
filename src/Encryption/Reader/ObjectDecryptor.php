@@ -105,11 +105,11 @@ final readonly class ObjectDecryptor
 
     private function decryptDictionary(Dictionary $dict, string $strKey, string $stmKey): Dictionary
     {
-        $result = Dictionary::empty();
+        $entries = [];
         foreach ($dict->entries() as [$name, $value]) {
-            $result = $result->withEntry($name, $this->decryptValue($value, $strKey, $stmKey));
+            $entries[] = [$name, $this->decryptValue($value, $strKey, $stmKey)];
         }
-        return $result;
+        return Dictionary::fromEntries($entries);
     }
 
     private function decryptArray(PdfArray $array, string $strKey, string $stmKey): PdfArray

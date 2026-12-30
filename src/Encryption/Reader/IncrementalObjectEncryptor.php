@@ -161,11 +161,11 @@ final readonly class IncrementalObjectEncryptor
 
     private function encryptDictionary(Dictionary $dict, string $strKey, string $stmKey): Dictionary
     {
-        $result = Dictionary::empty();
+        $entries = [];
         foreach ($dict->entries() as [$name, $value]) {
-            $result = $result->withEntry($name, $this->encryptValue($value, $strKey, $stmKey));
+            $entries[] = [$name, $this->encryptValue($value, $strKey, $stmKey)];
         }
-        return $result;
+        return Dictionary::fromEntries($entries);
     }
 
     private function encryptArray(PdfArray $array, string $strKey, string $stmKey): PdfArray

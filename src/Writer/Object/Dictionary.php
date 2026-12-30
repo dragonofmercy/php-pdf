@@ -24,6 +24,21 @@ final readonly class Dictionary implements PdfObject
     }
 
     /**
+     * Same result as chaining withEntry() over the pairs (a later key wins and keeps
+     * the first position), without copying the entries once per key.
+     *
+     * @param list<array{0: Name, 1: PdfObject}> $pairs
+     */
+    public static function fromEntries(array $pairs): self
+    {
+        $entries = [];
+        foreach ($pairs as $pair) {
+            $entries[$pair[0]->toBytes()] = $pair;
+        }
+        return new self($entries);
+    }
+
+    /**
      * @return list<array{0: Name, 1: PdfObject}>
      * @internal
      */

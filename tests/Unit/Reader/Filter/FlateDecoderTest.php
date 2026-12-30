@@ -7,6 +7,7 @@ namespace DragonOfMercy\PhpPdf\Tests\Unit\Reader\Filter;
 use DragonOfMercy\PhpPdf\Exception\PdfParseException;
 use DragonOfMercy\PhpPdf\Reader\Filter\FlateDecoder;
 use DragonOfMercy\PhpPdf\Reader\Filter\PredictorDecoder;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class FlateDecoderTest extends TestCase
@@ -90,5 +91,51 @@ final class FlateDecoderTest extends TestCase
     {
         $this->expectException(PdfParseException::class);
         PredictorDecoder::apply("\x01", 2, 1, 4, 2);
+    }
+
+    /** @return iterable<string, array{int, int, int, int, string}> */
+    public static function invalidPredictorParameters(): iterable
+    {
+        yield 'zero columns' => [2, 1, 8, 0, 'columns'];
+        yield 'negative columns' => [12, 1, 8, -1, 'columns'];
+        yield 'zero colors' => [2, 0, 8, 1, 'colors'];
+        yield 'odd bits per component' => [12, 1, 3, 1, 'bits per component'];
+        yield 'row longer than the data (PNG)' => [12, 1, 8, 400_000_000, 'row'];
+        yield 'row longer than the data (TIFF)' => [2, 1, 8, 400_000_000, 'row'];
+        yield 'row length overflowing an integer' => [12, PHP_INT_MAX, 16, PHP_INT_MAX, 'row'];
+    }
+
+    #[DataProvider('invalidPredictorParameters')]
+    public function testInvalidPredictorParametersThrow(int $predictor, int $colors, int $bitsPerComponent, int $columns, string $message): void
+    {
+        $this->expectException(PdfParseException::class);
+        $this->expectExceptionMessage($message);
+        PredictorDecoder::apply("\x00\x01\x02", $predictor, $colors, $bitsPerComponent, $columns);
+    }
+
+    public function testEmptyDataWithPredictorStaysEmpty(): void
+    {
+        self::assertSame('', PredictorDecoder::apply('', 12, 1, 8, 4));
+    }
+
+    public function testStreamInflatingPastAvailableMemoryThrows(): void
+    {
+        $deflate = deflate_init(ZLIB_ENCODING_DEFLATE);
+        self::assertNotFalse($deflate);
+        $bomb = '';
+        for ($i = 0; $i < 24; $i++) {
+            $bomb .= deflate_add($deflate, str_repeat("\x00", 1 << 20), ZLIB_NO_FLUSH);
+        }
+        $bomb .= deflate_add($deflate, '', ZLIB_FINISH);
+
+        $limit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + (24 << 20)));
+        try {
+            $this->expectException(PdfParseException::class);
+            $this->expectExceptionMessage('inflates past');
+            FlateDecoder::decode($bomb);
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
     }
 }
