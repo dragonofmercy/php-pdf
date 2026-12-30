@@ -7,6 +7,7 @@ namespace DragonOfMercy\PhpPdf\Encryption;
 use DragonOfMercy\PhpPdf\Document\MetadataStream;
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Image\ImageStream;
+use DragonOfMercy\PhpPdf\PdfA\EmbeddedFileStream;
 use DragonOfMercy\PhpPdf\Reader\ReadStream;
 use DragonOfMercy\PhpPdf\Writer\Object\CompressedStream;
 use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
@@ -79,6 +80,7 @@ final class ObjectTransformer
             $value instanceof ReadStream => $this->encryptReadStream($value),
             $value instanceof CompressedStream => $this->encryptCompressedStream($value),
             $value instanceof ImageStream => $this->encryptImageStream($value),
+            $value instanceof EmbeddedFileStream => $this->encryptEmbeddedFileStream($value),
             $value instanceof MetadataStream => $this->encryptRawStream($value->xmpContent())
                                                     ->withType('Metadata')
                                                     ->withSubtype('XML'),
@@ -136,6 +138,13 @@ final class ObjectTransformer
     {
         $encrypted = $this->cipher->encrypt($stream->body(), $this->fileKey, $this->randomSource);
         return new EncryptedStreamBytes($stream->dictionary(), $encrypted);
+    }
+
+    private function encryptEmbeddedFileStream(EmbeddedFileStream $stream): EncryptedStreamBytes
+    {
+        // The dictionary holds strings (/Params /ModDate and /CheckSum) that must be encrypted too.
+        $encrypted = $this->cipher->encrypt($stream->body(), $this->fileKey, $this->randomSource);
+        return new EncryptedStreamBytes($this->transformDictionary($stream->dictionary()), $encrypted);
     }
 
     private function wrapMetadataUnencrypted(IndirectObject $obj): IndirectObject

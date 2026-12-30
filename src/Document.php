@@ -1085,23 +1085,8 @@ final class Document
 
         $afterOutlines = $nextObjectNumber + count($outlineObjects);
 
-        $attachmentObjects = [];
-        $embeddedFilesForNames = [];
-        $afRefs = [];
-        if ($this->attachments !== []) {
-            $emit = (new EmbeddedFileEmitter())->emit($this->attachments, $afterOutlines);
-            $attachmentObjects = $emit['objects'];
-            $afRefs = $emit['filespecRefs'];
-            foreach ($this->attachments as $i => $a) {
-                $embeddedFilesForNames[] = ['name' => $a->name, 'ref' => $emit['filespecRefs'][$i]];
-            }
-            $afterOutlines += count($attachmentObjects);
-        }
-
-        $catalogDict = $this->withNames($catalogDict, $embeddedFilesForNames);
-        if ($afRefs !== []) {
-            $catalogDict = $catalogDict->withEntry(Name::of('AF'), PdfArray::of(...$afRefs));
-        }
+        [$catalogDict, $attachmentObjects] = $this->withNamesAndAttachments($catalogDict, $afterOutlines);
+        $afterOutlines += count($attachmentObjects);
 
         $outputIntentObjects = [];
         if ($this->pdfALevel !== null) {
@@ -1183,7 +1168,8 @@ final class Document
         $nextObjectNumber = $firstObjectNumber + count($pageAndContentObjects);
         [$catalogDict, $outlineObjects] = $this->withOutlines($catalogDict, $pageRefs, $pageHeightsPt, $nextObjectNumber);
         $nextObjectNumber += count($outlineObjects);
-        $catalogDict = $this->withNames($catalogDict, []);
+        [$catalogDict, $attachmentObjects] = $this->withNamesAndAttachments($catalogDict, $nextObjectNumber);
+        $nextObjectNumber += count($attachmentObjects);
         [$catalogDict, $structObjects] = $this->withStructTree($catalogDict, $pageRefs, $nextObjectNumber, $linkAnnotationMap);
 
         $catalog = IndirectObject::of(1, 0, $catalogDict);
@@ -1203,7 +1189,8 @@ final class Document
             $effective->producer ??= 'phppdf ' . self::VERSION;
             $effective->creationDate ??= new DateTimeImmutable();
             $info = IndirectObject::of(3, 0, $this->buildInfoDictionary($effective));
-            $metadataStream = IndirectObject::of(4, 0, new MetadataStream((new XmpWriter())->write($effective)));
+            $xmpXml = (new XmpWriter())->write($effective, $this->pdfALevel, $this->isPdfUA());
+            $metadataStream = IndirectObject::of(4, 0, new MetadataStream($xmpXml));
             $objects[] = $info;
             $objects[] = $metadataStream;
             $infoRef = $info->reference();
@@ -1211,7 +1198,7 @@ final class Document
         } else {
             $documentId = $this->generatedDocumentId ??= md5(random_bytes(16));
         }
-        array_push($objects, ...$pageAndContentObjects, ...$outlineObjects, ...$structObjects);
+        array_push($objects, ...$pageAndContentObjects, ...$outlineObjects, ...$attachmentObjects, ...$structObjects);
 
         $firstPageNumber = $pageRefs[0]->objectNumber;
         $firstPage = null;
@@ -1324,7 +1311,8 @@ final class Document
         $nextObjectNumber = $firstPageObjectNumber + count($pageAndContentObjects);
         [$catalogDict, $outlineObjects] = $this->withOutlines($catalogDict, $pageRefs, $pageHeightsPt, $nextObjectNumber);
         $nextObjectNumber += count($outlineObjects);
-        $catalogDict = $this->withNames($catalogDict, []);
+        [$catalogDict, $attachmentObjects] = $this->withNamesAndAttachments($catalogDict, $nextObjectNumber);
+        $nextObjectNumber += count($attachmentObjects);
         [$catalogDict, $structObjects] = $this->withStructTree($catalogDict, $pageRefs, $nextObjectNumber, $linkAnnotationMap);
 
         $catalog = IndirectObject::of(1, 0, $catalogDict);
@@ -1363,7 +1351,7 @@ final class Document
         $encryptObject = IndirectObject::of($encryptObjectNumber, 0, $encryptDict);
         $objects[] = $encryptObject;
 
-        $objects = array_merge($objects, $pageAndContentObjects, $outlineObjects, $structObjects);
+        $objects = array_merge($objects, $pageAndContentObjects, $outlineObjects, $attachmentObjects, $structObjects);
 
         $documentId = $metadata !== null
             ? ($metadata->documentId ?? $this->deriveDocumentId($effectiveMetadata))
@@ -1535,6 +1523,30 @@ final class Document
         }
 
         return [$catalogDict, $result->objects];
+    }
+
+    /**
+     * Emits the attached files (numbered from $firstObjectNumber) and wires the
+     * /Names and /AF catalog entries. Without attachments no objects are produced
+     * and only document scripts can add /Names.
+     *
+     * @return array{0: Dictionary, 1: list<IndirectObject>}
+     */
+    private function withNamesAndAttachments(Dictionary $catalogDict, int $firstObjectNumber): array
+    {
+        if ($this->attachments === []) {
+            return [$this->withNames($catalogDict, []), []];
+        }
+
+        $emit = (new EmbeddedFileEmitter())->emit($this->attachments, $firstObjectNumber);
+        $embeddedFiles = [];
+        foreach ($this->attachments as $i => $a) {
+            $embeddedFiles[] = ['name' => $a->name, 'ref' => $emit['filespecRefs'][$i]];
+        }
+        $catalogDict = $this->withNames($catalogDict, $embeddedFiles)
+            ->withEntry(Name::of('AF'), PdfArray::of(...$emit['filespecRefs']));
+
+        return [$catalogDict, $emit['objects']];
     }
 
     /**

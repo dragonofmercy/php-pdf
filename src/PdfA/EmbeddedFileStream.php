@@ -19,6 +19,18 @@ final readonly class EmbeddedFileStream implements PdfObject
 {
     public function __construct(private Dictionary $dict, private string $bytes) {}
 
+    /** @internal */
+    public function dictionary(): Dictionary
+    {
+        return $this->dict;
+    }
+
+    /** @internal */
+    public function body(): string
+    {
+        return $this->bytes;
+    }
+
     public function toBytes(): string
     {
         $dict = $this->dict->withEntry(Name::of('Length'), PdfNumber::ofInt(strlen($this->bytes)));
