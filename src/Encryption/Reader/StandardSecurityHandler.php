@@ -258,14 +258,38 @@ final class StandardSecurityHandler
 
     /**
      * AES-256 (R6) authentication: ISO 32000-2 Algorithms 2.A / 11 / 12.
+     *
+     * Files written by php-pdf up to 1.15 may carry a wrong hash, so a second pass
+     * uses the legacy one. Such a file can pass the password check yet give a wrong
+     * key, hence the check of each key against /Perms.
      */
     private function tryAesv3(string $password): ?string
     {
-        // User: validate against U[0..32) with no additional input, recover from UE.
-        return $this->tryAesv3Role($password, $this->params->u, '', $this->params->ue)
+        $unconfirmed = null;
+        foreach ([false, true] as $legacy) {
+            // User: validate against U[0..32) with no additional input, recover from UE.
             // Owner: validate against O[0..32) using the 48-byte U as additional
             // input, recover from OE.
-            ?? $this->tryAesv3Role($password, $this->params->o, substr($this->params->u, 0, 48), $this->params->oe);
+            foreach ([
+                [$this->params->u, '', $this->params->ue],
+                [$this->params->o, substr($this->params->u, 0, 48), $this->params->oe],
+            ] as [$material, $udk, $wrapped]) {
+                $fileKey = $this->tryAesv3Role($password, $material, $udk, $wrapped, $legacy);
+                if ($fileKey !== null && $this->opensPerms($fileKey)) {
+                    return $fileKey;
+                }
+                $unconfirmed ??= $fileKey;
+            }
+        }
+        // Missing or damaged /Perms: trust the password check alone.
+        return $unconfirmed;
+    }
+
+    /** Whether the file key decrypts /Perms to its fixed "adb" marker (Algorithm 2.A, step f). */
+    private function opensPerms(string $fileKey): bool
+    {
+        $perms = openssl_decrypt($this->params->perms, 'aes-256-ecb', $fileKey, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING);
+        return $perms !== false && substr($perms, 9, 3) === 'adb';
     }
 
     /**
@@ -274,13 +298,13 @@ final class StandardSecurityHandler
      * salt. On a match, unwrap the file key from $wrapped (UE or OE). $udk is the
      * additional hash input ('' for user, the 48-byte U for owner).
      */
-    private function tryAesv3Role(string $password, string $material, string $udk, string $wrapped): ?string
+    private function tryAesv3Role(string $password, string $material, string $udk, string $wrapped, bool $legacy): ?string
     {
-        $validation = $this->passwordHash->hash($password, substr($material, 32, 8), $udk);
+        $validation = $this->passwordHash->hash($password, substr($material, 32, 8), $udk, $legacy);
         if (!hash_equals(substr($material, 0, 32), $validation)) {
             return null;
         }
-        $intermediateKey = $this->passwordHash->hash($password, substr($material, 40, 8), $udk);
+        $intermediateKey = $this->passwordHash->hash($password, substr($material, 40, 8), $udk, $legacy);
         return $this->aesNoPadCbcDecrypt($intermediateKey, $wrapped);
     }
 

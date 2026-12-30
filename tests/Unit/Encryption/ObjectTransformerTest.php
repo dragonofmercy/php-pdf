@@ -7,6 +7,7 @@ namespace DragonOfMercy\PhpPdf\Tests\Unit\Encryption;
 use DragonOfMercy\PhpPdf\Document\MetadataStream;
 use DragonOfMercy\PhpPdf\Encryption\Cipher;
 use DragonOfMercy\PhpPdf\Encryption\ObjectTransformer;
+use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Image\ImageStream;
 use DragonOfMercy\PhpPdf\Reader\ReadStream;
 use DragonOfMercy\PhpPdf\Writer\Object\CompressedStream;
@@ -16,6 +17,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\IndirectObject;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
 use DragonOfMercy\PhpPdf\Writer\Object\Stream;
@@ -64,6 +66,19 @@ final class ObjectTransformerTest extends TestCase
         $result = $this->make()->transform(IndirectObject::of(1, 0, $outer));
         $bytes = $result->toBytes();
         self::assertSame(1, preg_match('/\/Title <[0-9A-F]+>/', $bytes));
+    }
+
+    public function testUnknownObjectTypeIsRejected(): void
+    {
+        $unknown = new class implements PdfObject {
+            public function toBytes(): string
+            {
+                return 'secret';
+            }
+        };
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage('cannot safely encrypt');
+        $this->make()->transform(IndirectObject::of(1, 0, $unknown));
     }
 
     public function testArrayRecursesIntoElements(): void

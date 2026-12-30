@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Tests\Unit\Reader;
 
 use DragonOfMercy\PhpPdf\Document;
+use DragonOfMercy\PhpPdf\Encryption\PasswordHash;
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Reader\PdfReader;
 use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
@@ -12,6 +13,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\HexString;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -37,6 +39,72 @@ final class PdfReaderEncryptedTest extends TestCase
 
         $title = self::resolveTitle($reader);
         self::assertStringContainsString('Secret marker', $title);
+    }
+
+    /** @param list<int> $wrongSalts */
+    #[DataProvider('legacyHashFiles')]
+    public function testReadsFilesWrittenWithTheLegacyPasswordHash(array $wrongSalts, string $password): void
+    {
+        $bytes = self::withLegacyPasswordHash('user', 'owner', $wrongSalts);
+
+        self::assertSame('Legacy marker', self::resolveTitle(PdfReader::fromBytes($bytes, $password)));
+
+        $this->expectExceptionObject(new PdfException('incorrect password'));
+        PdfReader::fromBytes($bytes, 'wrong');
+    }
+
+    /** @return iterable<string, array{list<int>, string}> which of the two salts give a wrong hash */
+    public static function legacyHashFiles(): iterable
+    {
+        foreach (['user', 'owner'] as $password) {
+            yield "{$password}, wrong check" => [[0], $password];
+            yield "{$password}, wrong key" => [[1], $password];
+            yield "{$password}, both wrong" => [[0, 1], $password];
+        }
+    }
+
+    /**
+     * An encrypted document whose password entries are computed as php-pdf did up
+     * to 1.15, with salts for which that hash is wrong.
+     *
+     * @param list<int> $wrongSalts 0 for the validation salt, 1 for the key salt
+     */
+    private static function withLegacyPasswordHash(string $user, string $owner, array $wrongSalts): string
+    {
+        $doc = new Document();
+        $doc->metadata()->title('Legacy marker');
+        $doc->addPage();
+        $doc->encryption()->userPassword($user)->ownerPassword($owner);
+        $bytes = $doc->output();
+
+        $entry = static function (string $key) use ($bytes): string {
+            self::assertSame(1, preg_match("~/{$key} <([0-9A-Fa-f]+)>~", $bytes, $match));
+            return (string) hex2bin($match[1] ?? '');
+        };
+        $hash = new PasswordHash();
+        $cbc = [OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING, str_repeat("\x00", 16)];
+        $userKey = $hash->hash($user, substr($entry('U'), 40, 8), '');
+        $fileKey = (string) openssl_decrypt($entry('UE'), 'aes-256-cbc', $userKey, ...$cbc);
+
+        $replace = [];
+        $udk = '';
+        foreach ([['U', 'UE', $user], ['O', 'OE', $owner]] as [$check, $wrapped, $password]) {
+            $salts = [];
+            foreach ([0, 1] as $index) {
+                $candidate = 0;
+                do {
+                    $salts[$index] = pack('J', $candidate++);
+                    $differs = $hash->hash($password, $salts[$index], $udk) !== $hash->hash($password, $salts[$index], $udk, legacy: true);
+                } while ($differs !== in_array($index, $wrongSalts, true));
+            }
+            $checkBytes = $hash->hash($password, $salts[0], $udk, legacy: true) . $salts[0] . $salts[1];
+            $key = $hash->hash($password, $salts[1], $udk, legacy: true);
+            $replace[bin2hex($entry($check))] = bin2hex($checkBytes);
+            $replace[bin2hex($entry($wrapped))] = bin2hex((string) openssl_encrypt($fileKey, 'aes-256-cbc', $key, ...$cbc));
+            $udk = $checkBytes;
+        }
+
+        return str_ireplace(array_keys($replace), array_values($replace), $bytes);
     }
 
     public function testNonEncryptedDocumentReadsNormally(): void

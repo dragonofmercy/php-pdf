@@ -35,6 +35,7 @@ final readonly class EncryptionParams
         public string $idFirst,
         public StreamCipher $stmCipher,
         public StreamCipher $strCipher,
+        public string $perms = '',
     ) {}
 
     /**
@@ -139,6 +140,7 @@ final readonly class EncryptionParams
             idFirst: $idFirst,
             stmCipher: $stmCipher,
             strCipher: $strCipher,
+            perms: self::readBytes($encryptDict->get(Name::of('Perms')), $resolve),
         );
     }
 

@@ -87,6 +87,13 @@ final class PasswordHashTest extends TestCase
         self::assertSame($expectedHex, bin2hex($hash));
     }
 
+    public function testLegacyHashMatchesTheOnePhpPdfWroteUpTo115(): void
+    {
+        // Value computed with the 1.15.0 class, for a salt where it was wrong.
+        $hash = (new PasswordHash())->hash('user', (string) hex2bin('bb2c108868455c8a'), '', legacy: true);
+        self::assertSame('afb282333ff04e635a79abe57b7643c36ae2b59a140da68047525356f3916e18', bin2hex($hash));
+    }
+
     public function testQpdfAcceptsGeneratedDocumentsForManySalts(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'phppdf_r6_');

@@ -18,9 +18,10 @@ final class PasswordHash
      * @param string $password user or owner password (UTF-8, truncated to 127 bytes)
      * @param string $salt     8-byte validation or key salt
      * @param string $udk      additional input (empty for U derivation, 48-byte U for O derivation)
+     * @param bool $legacy     stop as php-pdf did up to 1.15 (one check late), only to read such files
      * @return string 32-byte hash
      */
-    public function hash(string $password, string $salt, string $udk): string
+    public function hash(string $password, string $salt, string $udk, bool $legacy = false): string
     {
         if (strlen($salt) !== 8) {
             throw new PdfException('Salt must be exactly 8 bytes, got ' . strlen($salt));
@@ -61,7 +62,8 @@ final class PasswordHash
 
             // Termination, counting completed rounds: at least 64 AND last byte of E <= count - 32
             $round++;
-            if ($round >= 64 && ord($e[strlen($e) - 1]) <= $round - 32) {
+            $counted = $legacy ? $round - 1 : $round;
+            if ($counted >= 64 && ord($e[strlen($e) - 1]) <= $counted - 32) {
                 break;
             }
 

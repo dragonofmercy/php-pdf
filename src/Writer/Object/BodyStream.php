@@ -6,7 +6,8 @@ namespace DragonOfMercy\PhpPdf\Writer\Object;
 
 /**
  * A stream made of a dictionary (without /Length) and a body written verbatim.
- * Implementing it is all a stream class needs to be encrypted with the document.
+ * Implementing it is all a stream class needs to be encrypted by Document. PdfEditor,
+ * on an encrypted source, accepts only ImageStream (see IncrementalObjectEncryptor).
  *
  * @internal
  */

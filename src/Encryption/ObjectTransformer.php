@@ -73,7 +73,7 @@ final class ObjectTransformer
     {
         return match (true) {
             $value instanceof PdfString => $this->encryptBytes($value->value()),
-            $value instanceof TextString => $this->encryptBytes("\xFE\xFF" . mb_convert_encoding($value->value(), 'UTF-16BE', 'UTF-8')),
+            $value instanceof TextString => $this->encryptBytes($value->encodedValue()),
             $value instanceof HexString => $this->encryptBytes($value->bytes('encryption')),
             $value instanceof Dictionary => $this->transformDictionary($value),
             $value instanceof PdfArray => $this->transformArray($value),
@@ -100,11 +100,11 @@ final class ObjectTransformer
 
     private function transformDictionary(Dictionary $dict): Dictionary
     {
-        $result = Dictionary::empty();
+        $pairs = [];
         foreach ($dict->entries() as [$name, $value]) {
-            $result = $result->withEntry($name, $this->transformValue($value));
+            $pairs[] = [$name, $this->transformValue($value)];
         }
-        return $result;
+        return Dictionary::fromEntries($pairs);
     }
 
     private function transformArray(PdfArray $array): PdfArray

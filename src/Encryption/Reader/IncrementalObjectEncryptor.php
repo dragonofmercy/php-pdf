@@ -113,11 +113,7 @@ final readonly class IncrementalObjectEncryptor
 
         return match (true) {
             $value instanceof PdfString => $this->encryptString($value->value(), $strKey, $strCipher),
-            $value instanceof TextString => $this->encryptString(
-                "\xFE\xFF" . mb_convert_encoding($value->value(), 'UTF-16BE', 'UTF-8'),
-                $strKey,
-                $strCipher,
-            ),
+            $value instanceof TextString => $this->encryptString($value->encodedValue(), $strKey, $strCipher),
             $value instanceof HexString => $this->encryptString($value->bytes('encryption'), $strKey, $strCipher),
             $value instanceof Dictionary => $this->encryptDictionary($value, $strKey, $stmKey),
             $value instanceof PdfArray => $this->encryptArray($value, $strKey, $stmKey),
