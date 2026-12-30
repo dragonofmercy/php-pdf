@@ -76,6 +76,9 @@ final class BoxRendererTest extends TestCase
     #[TestWith(['http://127.0.0.1/x.png'])]
     #[TestWith(['file:///tmp/x.png'])]
     #[TestWith(['PHAR:x.phar/x.png'])]
+    #[TestWith(['//host/share/x.png'])]
+    #[TestWith(['\\\\host\\share\\x.png'])]
+    #[TestWith(['\\/host/share/x.png'])]
     public function testStreamWrapperImageSourceIsRejected(string $src): void
     {
         $this->expectException(PdfException::class);

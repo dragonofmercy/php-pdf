@@ -66,6 +66,18 @@ final class ParserTextTest extends TestCase
         self::assertSame('Hello', $this->firstText($svg)->spans[0]->text);
     }
 
+    public function testHostEntityLoaderIsRestored(): void
+    {
+        $loader = static fn () => null;
+        libxml_set_external_entity_loader($loader);
+        try {
+            Parser::parse('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>');
+            self::assertSame($loader, libxml_get_external_entity_loader());
+        } finally {
+            libxml_set_external_entity_loader(null);
+        }
+    }
+
     public function testSimpleTextProducesOneSpan(): void
     {
         $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
