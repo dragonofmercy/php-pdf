@@ -7,6 +7,7 @@ namespace DragonOfMercy\PhpPdf\Form\Flatten;
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Form\Fill\FieldValueApplier;
 use DragonOfMercy\PhpPdf\Form\Fill\FormFieldType;
+use DragonOfMercy\PhpPdf\Reader\DictReader;
 use DragonOfMercy\PhpPdf\Reader\PdfReader;
 use DragonOfMercy\PhpPdf\Reader\ReadStream;
 use DragonOfMercy\PhpPdf\Writer\Object\CompressedStream;
@@ -14,6 +15,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\IndirectObject;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfNull;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
@@ -30,6 +32,9 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
  */
 final class FieldFlattener
 {
+    /** Annotation /F bits that keep a widget off the screen: Hidden (2) and NoView (32). */
+    private const int INVISIBLE_FLAGS = 2 | 32;
+
     public function __construct(
         private readonly PdfReader $reader,
         private readonly FieldValueApplier $applier,
@@ -64,6 +69,9 @@ final class FieldFlattener
                 if (!$widgetDict instanceof Dictionary) {
                     throw new PdfException("Field '{$field->name}': widget {$widgetNum} is not a dictionary");
                 }
+                if ($this->drawsNothing($target, $widgetDict)) {
+                    continue; // stripped from the page, nothing to burn
+                }
                 $rect = $this->widgetRect($widgetDict, $widgetNum, $field->name);
                 ['ref' => $ref, 'cm' => $cm, 'newObject' => $newObject]
                     = $this->appearanceFor($target, $widgetDict, $rect, $allocate);
@@ -77,6 +85,31 @@ final class FieldFlattener
         $pageObjects = $this->rewritePages($flattenedWidgets, $burns, $allocate, $extraObjects);
 
         return new FlattenResult([...$pageObjects, ...$extraObjects], $removedFieldObjectNumbers);
+    }
+
+    /**
+     * True when a viewer shows nothing for the widget: it is hidden, or it is an
+     * unselected checkbox / radio without an /Off appearance (which is optional).
+     */
+    private function drawsNothing(FlattenTarget $target, Dictionary $widget): bool
+    {
+        $flags = DictReader::int($widget, 'F', $this->reader->resolve(...)) ?? 0;
+        if (($flags & self::INVISIBLE_FLAGS) !== 0) {
+            return true;
+        }
+        if ($target->field->type !== FormFieldType::Checkbox && $target->field->type !== FormFieldType::Radio) {
+            return false;
+        }
+        $ap = $this->resolveEntry($widget, 'AP');
+        $n = $ap instanceof Dictionary ? $this->resolveEntry($ap, 'N') : null;
+        if (!$n instanceof Dictionary || $this->wantedState($target, $n) !== 'Off') {
+            return false;
+        }
+        if ($n->entries() === [] && $target->value !== null && $target->value !== false) {
+            return false; // selected but no state to draw: let appearanceFor() report it
+        }
+        $off = $this->resolveEntry($n, 'Off');
+        return $off === null || $off instanceof PdfNull;
     }
 
     /**
@@ -142,13 +175,10 @@ final class FieldFlattener
         if (!$ap instanceof Dictionary) {
             return null;
         }
-        $n = $ap->get(Name::of('N'));
-        if ($n instanceof PdfReference) {
-            return $n->objectNumber; // text / choice: a single stream
-        }
-        $n = $n !== null ? $this->reader->resolve($n) : null;
+        $n = $this->resolveEntry($ap, 'N');
         if (!$n instanceof Dictionary) {
-            return null;
+            $ref = $ap->get(Name::of('N'));
+            return $ref instanceof PdfReference ? $ref->objectNumber : null; // text / choice: a single stream
         }
         // Checkbox / radio: pick the stream for the wanted state.
         $state = $this->wantedState($target, $n);
@@ -205,7 +235,8 @@ final class FieldFlattener
     /**
      * Re-emits every page that hosts a flattened widget: appends a burn content
      * stream to /Contents, registers the appearances in /Resources /XObject, and
-     * removes the flattened widgets from /Annots.
+     * removes the flattened widgets from /Annots. A page whose flattened widgets
+     * draw nothing only gets the new /Annots.
      *
      * @param array<int, true> $flattenedWidgets
      * @param array<int, array{ref: PdfReference, cm: list<float>}> $burns
@@ -227,13 +258,15 @@ final class FieldFlattener
             $keptAnnots = [];
             $pageBurns = [];
             foreach ($annots->elements() as $el) {
-                if ($el instanceof PdfReference && isset($flattenedWidgets[$el->objectNumber], $burns[$el->objectNumber])) {
-                    $pageBurns[] = $burns[$el->objectNumber];
+                if ($el instanceof PdfReference && isset($flattenedWidgets[$el->objectNumber])) {
+                    if (isset($burns[$el->objectNumber])) {
+                        $pageBurns[] = $burns[$el->objectNumber];
+                    }
                     continue;
                 }
                 $keptAnnots[] = $el;
             }
-            if ($pageBurns === []) {
+            if (count($keptAnnots) === count($annots->elements())) {
                 continue;
             }
 
@@ -273,9 +306,14 @@ final class FieldFlattener
         callable $allocate,
         array &$extraObjects,
     ): IndirectObject {
+        $pageDict = $pageDict->withEntry(Name::of('Annots'), PdfArray::of(...$keptAnnots));
+        if ($pageBurns === []) {
+            return IndirectObject::of($pageObjectNumber, 0, $pageDict);
+        }
+
         // Register each burn under a fresh /XObject name, build the burn content.
         $resources ??= Dictionary::empty();
-        $xobjects = $resources->get(Name::of('XObject'));
+        $xobjects = $this->resolveEntry($resources, 'XObject');
         $xobjects = $xobjects instanceof Dictionary ? $xobjects : Dictionary::empty();
         $existingNames = [];
         foreach ($xobjects->entries() as [$key, $_v]) {
@@ -306,8 +344,7 @@ final class FieldFlattener
 
         $updated = $pageDict
             ->withEntry(Name::of('Resources'), $resources->withEntry(Name::of('XObject'), $xobjects))
-            ->withEntry(Name::of('Contents'), PdfArray::of(...$newContents))
-            ->withEntry(Name::of('Annots'), PdfArray::of(...$keptAnnots));
+            ->withEntry(Name::of('Contents'), PdfArray::of(...$newContents));
 
         return IndirectObject::of($pageObjectNumber, 0, $updated);
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Tests\Golden;
 
 use DragonOfMercy\PhpPdf\Document;
+use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Form\Checkbox;
 use DragonOfMercy\PhpPdf\Form\TextField;
 use DragonOfMercy\PhpPdf\PdfEditor;
@@ -12,6 +13,7 @@ use DragonOfMercy\PhpPdf\Reader\PdfReader;
 use DragonOfMercy\PhpPdf\Reader\ReadStream;
 use DragonOfMercy\PhpPdf\Writer\Object\Dictionary;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
@@ -199,5 +201,144 @@ final class FlattenFieldsTest extends TestCase
             @unlink($tmpPdf);
             @unlink($tmpScript);
         }
+    }
+
+    public function testFlattenKeepsImagesOfAnIndirectXObjectDictionary(): void
+    {
+        $out = self::flattenHandBuiltForm('10 0 R', '10 0 R', [
+            10 => '<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (x) /Rect [10 700 110 720] /AP << /N 13 0 R >> >>',
+            14 => '<< /Im0 13 0 R >>',
+        ], '/Resources << /XObject 14 0 R >>');
+
+        $resources = PdfReader::fromBytes($out)->page(1)->resources;
+        self::assertNotNull($resources);
+        $xobjects = $resources->get(Name::of('XObject'));
+        self::assertInstanceOf(Dictionary::class, $xobjects);
+        self::assertNotNull($xobjects->get(Name::of('Im0')), 'existing image must survive');
+        self::assertNotNull($xobjects->get(Name::of('PXFlat0')), 'burned appearance must be registered');
+    }
+
+    #[DataProvider('invisibleWidgetFlags')]
+    public function testFlattenStripsButDoesNotBurnInvisibleWidgets(string $flags): void
+    {
+        $out = self::flattenHandBuiltForm('10 0 R 11 0 R', '10 0 R', [
+            10 => "<< /Type /Annot /Subtype /Widget /F {$flags} /FT /Tx /T (secret) /V (x) /Rect [10 700 110 720] /AP << /N 13 0 R >> >>",
+            11 => '<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] >>',
+            14 => '34',
+        ]);
+
+        self::assertFlattenedWithoutBurn($out, '[11 0 R]');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function invisibleWidgetFlags(): iterable
+    {
+        yield 'hidden' => ['2'];
+        yield 'no view' => ['32'];
+        yield 'print and no view' => ['36'];
+        yield 'indirect flags' => ['14 0 R'];
+    }
+
+    #[DataProvider('uncheckedButtonsWithoutOffAppearance')]
+    public function testFlattenUncheckedButtonWithoutOffAppearanceDrawsNothing(string $entries): void
+    {
+        $out = self::flattenHandBuiltForm('10 0 R', '10 0 R', [
+            10 => "<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /Rect [10 700 30 720] {$entries} >>",
+            14 => '<< /Yes 13 0 R >>',
+        ]);
+
+        self::assertFlattenedWithoutBurn($out, '[]');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function uncheckedButtonsWithoutOffAppearance(): iterable
+    {
+        yield 'checkbox' => ['/V /Off /AS /Off /AP << /N << /Yes 13 0 R >> >>'];
+        yield 'checkbox, indirect state dictionary' => ['/V /Off /AS /Off /AP << /N 14 0 R >>'];
+        yield 'radio, other option chosen' => ['/Ff 32768 /V /Other /AS /Off /AP << /N << /Yes 13 0 R >> >>'];
+    }
+
+    public function testFlattenCheckedButtonWithIndirectStateDictionaryIsBurned(): void
+    {
+        $out = self::flattenHandBuiltForm('10 0 R', '10 0 R', [
+            10 => '<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /V /Yes /AS /Yes /Rect [10 700 30 720] /AP << /N 14 0 R >> >>',
+            14 => '<< /Yes 13 0 R >>',
+        ]);
+
+        $resources = PdfReader::fromBytes($out)->page(1)->resources;
+        self::assertSame('<< /XObject << /PXFlat0 13 0 R >> >>', $resources?->toBytes());
+    }
+
+    public function testFlattenCheckedButtonWithoutAnyAppearanceStateStillThrows(): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage("Cannot flatten field 'agree': widget has no appearance stream to burn");
+        self::flattenHandBuiltForm('10 0 R', '10 0 R', [
+            10 => '<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /V /Yes /AS /Yes /Rect [10 700 30 720] /AP << /N << >> >> >>',
+        ]);
+    }
+
+    public function testFlattenNestedFieldDropsEmptiedParentsAndAcroForm(): void
+    {
+        $out = self::flattenHandBuiltForm('10 0 R', '8 0 R', [
+            8 => '<< /T (form) /Kids [9 0 R] >>',
+            9 => '<< /T (address) /Parent 8 0 R /Kids [10 0 R] >>',
+            10 => '<< /Type /Annot /Subtype /Widget /Parent 9 0 R /FT /Tx /T (city) /V (x) /Rect [10 700 110 720] /AP << /N 13 0 R >> >>',
+        ]);
+
+        self::assertSame([], PdfEditor::fromBytes($out)->formFields());
+        self::assertNull(PdfReader::fromBytes($out)->catalog()->get(Name::of('AcroForm')));
+    }
+
+    public function testFlattenNestedFieldKeepsSiblingsOfTheRemovedField(): void
+    {
+        $text = '/Type /Annot /Subtype /Widget /FT /Tx /V (x) /Rect [10 700 110 720] /AP << /N 13 0 R >>';
+        $out = self::flattenHandBuiltForm('10 0 R 11 0 R', '8 0 R', [
+            8 => '<< /T (form) /Kids [9 0 R 11 0 R] >>',
+            9 => '<< /T (address) /Parent 8 0 R /Kids [10 0 R] >>',
+            10 => "<< {$text} /Parent 9 0 R /T (city) >>",
+            11 => "<< {$text} /Parent 8 0 R /T (name) >>",
+        ], names: ['form.address.city']);
+
+        $names = array_map(static fn ($f) => $f->name, PdfEditor::fromBytes($out)->formFields());
+        self::assertSame(['form.name'], $names);
+        self::assertSame('<< /T (form) /Kids [11 0 R] >>', PdfReader::fromBytes($out)->object(8)->toBytes());
+    }
+
+    private static function assertFlattenedWithoutBurn(string $out, string $expectedAnnots): void
+    {
+        $reader = PdfReader::fromBytes($out);
+        $page = $reader->page(1);
+        self::assertSame($expectedAnnots, $page->dict->get(Name::of('Annots'))?->toBytes());
+        self::assertSame([], $page->contents, 'nothing may be drawn');
+        self::assertNull($reader->catalog()->get(Name::of('AcroForm')));
+    }
+
+    /**
+     * Flattens a one-page form written by hand, as another tool would produce it.
+     * Object 13 is an appearance stream.
+     *
+     * @param array<int, string> $objects extra objects, number => body
+     * @param ?list<string> $names
+     */
+    private static function flattenHandBuiltForm(string $annots, string $fields, array $objects, string $pageExtra = '', ?array $names = null): string
+    {
+        $objects += [
+            1 => '<< /Type /Catalog /Pages 2 0 R /AcroForm 4 0 R >>',
+            2 => '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            3 => "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [{$annots}] {$pageExtra} >>",
+            4 => "<< /Fields [{$fields}] >>",
+            13 => "<< /Type /XObject /Subtype /Form /BBox [0 0 100 20] /Length 3 >>\nstream\n0 g\nendstream",
+        ];
+        $bytes = "%PDF-1.7\n";
+        $xref = '';
+        foreach ($objects as $number => $body) {
+            $xref .= $number . " 1\n" . sprintf("%010d 00000 n \n", strlen($bytes));
+            $bytes .= "{$number} 0 obj\n{$body}\nendobj\n";
+        }
+        $startxref = strlen($bytes);
+        $bytes .= "xref\n0 1\n0000000000 65535 f \n{$xref}trailer\n<< /Size 15 /Root 1 0 R >>\nstartxref\n{$startxref}\n%%EOF\n";
+
+        return PdfEditor::fromBytes($bytes)->flattenFields($names)->output();
     }
 }

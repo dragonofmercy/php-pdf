@@ -37,6 +37,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfArray;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfBoolean;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNull;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
 use DragonOfMercy\PhpPdf\Writer\Object\TextString;
@@ -662,9 +663,9 @@ final class EditRevisionBuilder
 
     /**
      * Re-emits /AcroForm with the flattened field references removed from
-     * /Fields. When /Fields becomes empty the catalog is re-emitted without
-     * /AcroForm; otherwise /AcroForm keeps the remaining fields and
-     * /NeedAppearances false.
+     * /Fields and from the /Kids of the fields that group them. When /Fields
+     * becomes empty the catalog is re-emitted without /AcroForm; otherwise
+     * /AcroForm keeps the remaining fields and /NeedAppearances false.
      *
      * @param list<IndirectObject> $newObjects
      * @param list<int> $removedFieldObjectNumbers
@@ -685,12 +686,13 @@ final class EditRevisionBuilder
 
         $fields = $this->reader->resolve($acro->get(Name::of('Fields')) ?? PdfNull::instance());
         $kept = [];
+        $seen = [];
         if ($fields instanceof PdfArray) {
             foreach ($fields->elements() as $el) {
-                if ($el instanceof PdfReference && isset($removed[$el->objectNumber])) {
-                    continue;
+                $el = $this->pruneFieldNode($newObjects, $el, $removed, $seen);
+                if ($el !== null) {
+                    $kept[] = $el;
                 }
-                $kept[] = $el;
             }
         }
 
@@ -716,6 +718,62 @@ final class EditRevisionBuilder
             ->withEntry(Name::of('Fields'), PdfArray::of(...$kept))
             ->withEntry(Name::of('NeedAppearances'), PdfBoolean::false());
         $newObjects[] = IndirectObject::of($acroRef->objectNumber, 0, $dict);
+    }
+
+    /**
+     * Removes the flattened fields below one field tree node, re-emitting each
+     * parent that loses a kid. Returns the node to keep in its own parent, or
+     * null when it was flattened or has no kid left.
+     *
+     * @param list<IndirectObject> $newObjects
+     * @param array<int, true> $removed object numbers to drop; emptied parents are added
+     * @param array<int, true> $seen object numbers already visited, so a cyclic tree terminates
+     */
+    private function pruneFieldNode(array &$newObjects, PdfObject $node, array &$removed, array &$seen): ?PdfObject
+    {
+        $number = $node instanceof PdfReference ? $node->objectNumber : null;
+        if ($number !== null) {
+            if (isset($removed[$number])) {
+                return null;
+            }
+            if (isset($seen[$number])) {
+                return $node;
+            }
+            $seen[$number] = true;
+        }
+
+        $dict = $this->reader->resolve($node);
+        $kids = $dict instanceof Dictionary ? DictReader::array($dict, 'Kids', $this->reader->resolve(...)) : null;
+        if (!$dict instanceof Dictionary || $kids === null) {
+            return $node;
+        }
+
+        $kept = [];
+        $changed = false;
+        foreach ($kids->elements() as $kid) {
+            $keptKid = $this->pruneFieldNode($newObjects, $kid, $removed, $seen);
+            $changed = $changed || $keptKid !== $kid;
+            if ($keptKid !== null) {
+                $kept[] = $keptKid;
+            }
+        }
+        if (!$changed) {
+            return $node;
+        }
+        if ($kept === []) {
+            if ($number !== null) {
+                $removed[$number] = true;
+            }
+            return null;
+        }
+
+        $dict = $dict->withEntry(Name::of('Kids'), PdfArray::of(...$kept));
+        if ($number === null) {
+            return $dict;
+        }
+        $this->guardGenerationZero($number, 'form field');
+        $newObjects[] = IndirectObject::of($number, 0, $dict);
+        return $node;
     }
 
     /**
