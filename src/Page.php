@@ -43,6 +43,7 @@ use DragonOfMercy\PhpPdf\Text\Bidi\BidiProcessor;
 use DragonOfMercy\PhpPdf\Text\Direction;
 use DragonOfMercy\PhpPdf\TextAlign;
 use DragonOfMercy\PhpPdf\VerticalAlign;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 
 /**
  * A single page of the PDF document. Exposes geometric drawing primitives,
@@ -652,8 +653,8 @@ final class Page
             if ($w === null || $h === null || $w <= 0.0 || $h <= 0.0) {
                 throw new PdfException(sprintf(
                     'cell() with a link requires a positive width and height, got w=%s h=%s',
-                    $w === null ? 'null' : self::formatNumber($w),
-                    $h === null ? 'null' : self::formatNumber($h),
+                    $w === null ? 'null' : PdfNumber::forMessage($w),
+                    $h === null ? 'null' : PdfNumber::forMessage($h),
                 ));
             }
             $linkRect = ['link' => $link, 'w' => $w, 'h' => $h];
@@ -1793,8 +1794,8 @@ final class Page
         if ($width <= 0 || $height <= 0) {
             throw new PdfException(sprintf(
                 'Link annotation width and height must be positive, got w=%s h=%s',
-                self::formatNumber($width),
-                self::formatNumber($height),
+                PdfNumber::forMessage($width),
+                PdfNumber::forMessage($height),
             ));
         }
         $this->linkAnnotations[] = new LinkAnnotation(x: $x, y: $y, width: $width, height: $height, link: $link);
@@ -1815,8 +1816,8 @@ final class Page
         if ($width <= 0 || $height <= 0) {
             throw new PdfException(sprintf(
                 'Link annotation width and height must be positive, got w=%s h=%s',
-                self::formatNumber($width),
-                self::formatNumber($height),
+                PdfNumber::forMessage($width),
+                PdfNumber::forMessage($height),
             ));
         }
         $document = $this->document;
@@ -1869,14 +1870,6 @@ final class Page
     public function getFormFields(): array
     {
         return $this->formFields;
-    }
-
-    private static function formatNumber(float $v): string
-    {
-        if ((float) (int) $v === $v) {
-            return (string) (int) $v;
-        }
-        return (string) $v;
     }
 
     /**

@@ -82,7 +82,7 @@ final readonly class ObjectDecryptor
                 $this->decryptBytes($value->value(), $strKey, $this->handler->stringCipher()),
             ),
             $value instanceof HexString => HexString::of(strtoupper(bin2hex(
-                $this->decryptBytes(self::decodeHex($value->hex()), $strKey, $this->handler->stringCipher()),
+                $this->decryptBytes($value->bytes('decryption'), $strKey, $this->handler->stringCipher()),
             ))),
             $value instanceof Dictionary => $this->decryptDictionary($value, $strKey, $stmKey),
             $value instanceof PdfArray => $this->decryptArray($value, $strKey, $stmKey),
@@ -131,14 +131,5 @@ final readonly class ObjectDecryptor
             StreamCipher::Rc4 => Rc4Cipher::apply($key, $data),
             StreamCipher::Aesv2, StreamCipher::Aesv3 => AesCbcDecryptor::decrypt($key, $data),
         };
-    }
-
-    private static function decodeHex(string $hex): string
-    {
-        $bytes = hex2bin($hex);
-        if ($bytes === false) {
-            throw new PdfException("Invalid hex string for decryption: {$hex}");
-        }
-        return $bytes;
     }
 }

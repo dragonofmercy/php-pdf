@@ -76,40 +76,11 @@ final readonly class QrCode implements Barcode
 
         return new EncodedBarcode(
             kind: BarcodeKind::MATRIX_2D,
-            modules: self::padMatrix($matrixList, 4),
+            modules: Renderer::padMatrix($matrixList, 4),
             humanTextSegments: [],
             color: $this->color,
             orientation: Orientation::Horizontal,
         );
-    }
-
-    /**
-     * Symmetrically pads a 2D matrix with `false` modules on every side.
-     *
-     * @param list<list<bool>> $matrix
-     * @return list<list<bool>>
-     */
-    private static function padMatrix(array $matrix, int $quiet): array
-    {
-        $size = count($matrix);
-        $width = $size + 2 * $quiet;
-        $emptyRow = array_fill(0, $width, false);
-        $result = [];
-        for ($i = 0; $i < $quiet; $i++) {
-            $result[] = $emptyRow;
-        }
-        foreach ($matrix as $row) {
-            $padded = array_merge(
-                array_fill(0, $quiet, false),
-                $row,
-                array_fill(0, $quiet, false),
-            );
-            $result[] = $padded;
-        }
-        for ($i = 0; $i < $quiet; $i++) {
-            $result[] = $emptyRow;
-        }
-        return $result;
     }
 
     public function draw(Page $page, float $x, float $y, float $w, ?float $h): void

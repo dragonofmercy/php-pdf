@@ -6,6 +6,7 @@ namespace DragonOfMercy\PhpPdf\Form;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Form\Action\FieldActions;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 
 /**
  * Clickable push-button AcroForm field. Width and height are in the document's
@@ -31,8 +32,8 @@ final readonly class PushButton implements FormField
         if ($width <= 0 || $height <= 0) {
             throw new PdfException(sprintf(
                 'Field width and height must be positive, got w=%s h=%s',
-                self::formatNumber($width),
-                self::formatNumber($height),
+                PdfNumber::forMessage($width),
+                PdfNumber::forMessage($height),
             ));
         }
         if ($name === '') {
@@ -77,13 +78,5 @@ final readonly class PushButton implements FormField
     public function actions(): ?FieldActions
     {
         return $this->actions;
-    }
-
-    private static function formatNumber(float $v): string
-    {
-        if ((float) (int) $v === $v) {
-            return (string) (int) $v;
-        }
-        return (string) $v;
     }
 }

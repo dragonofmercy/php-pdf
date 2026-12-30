@@ -8,6 +8,7 @@ use DragonOfMercy\PhpPdf\Color;
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Font;
 use DragonOfMercy\PhpPdf\TextAlign;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 
 /**
  * Visual appearance attributes shared by every AcroForm field VO. All
@@ -31,22 +32,14 @@ final readonly class FieldAppearance
         if ($borderWidth !== null && $borderWidth < 0) {
             throw new PdfException(sprintf(
                 'Field appearance borderWidth cannot be negative, got %s',
-                self::formatNumber($borderWidth),
+                PdfNumber::forMessage($borderWidth),
             ));
         }
         if ($fontSize !== null && $fontSize <= 0) {
             throw new PdfException(sprintf(
                 'Field appearance fontSize must be positive, got %s',
-                self::formatNumber($fontSize),
+                PdfNumber::forMessage($fontSize),
             ));
         }
-    }
-
-    private static function formatNumber(float $v): string
-    {
-        if ((float) (int) $v === $v) {
-            return (string) (int) $v;
-        }
-        return (string) $v;
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Signature;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 
 /**
  * Optional visible appearance for a signature placed on an existing PDF via
@@ -27,15 +28,10 @@ final readonly class SignatureAppearance
             throw new PdfException("Signature appearance page index cannot be negative, got {$pageIndex}");
         }
         if ($width <= 0) {
-            throw new PdfException('Signature appearance width must be positive, got ' . self::fmt($width));
+            throw new PdfException('Signature appearance width must be positive, got ' . PdfNumber::forMessage($width));
         }
         if ($height <= 0) {
-            throw new PdfException('Signature appearance height must be positive, got ' . self::fmt($height));
+            throw new PdfException('Signature appearance height must be positive, got ' . PdfNumber::forMessage($height));
         }
-    }
-
-    private static function fmt(float $v): string
-    {
-        return (float) (int) $v === $v ? (string) (int) $v : (string) $v;
     }
 }

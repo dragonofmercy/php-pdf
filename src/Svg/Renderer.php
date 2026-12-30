@@ -271,7 +271,7 @@ final class Renderer
         $strokeOpacity = $paint->effectiveStrokeOpacity();
 
         if ($paint->fill instanceof SvgColor) {
-            $out .= sprintf("%s %s %s rg\n", self::fmt($paint->fill->r), self::fmt($paint->fill->g), self::fmt($paint->fill->b));
+            $out .= sprintf("%s %s %s rg\n", Format::num($paint->fill->r), Format::num($paint->fill->g), Format::num($paint->fill->b));
         } elseif ($paint->fill instanceof SvgGradient) {
             $resolved = $this->paintGradient($paint->fill, $shape, $shapeCtm, $patterns, $registry, $fillOpacity, false);
             $out .= $resolved['ops'];
@@ -283,7 +283,7 @@ final class Renderer
         }
 
         if ($paint->stroke instanceof SvgColor) {
-            $out .= sprintf("%s %s %s RG\n", self::fmt($paint->stroke->r), self::fmt($paint->stroke->g), self::fmt($paint->stroke->b));
+            $out .= sprintf("%s %s %s RG\n", Format::num($paint->stroke->r), Format::num($paint->stroke->g), Format::num($paint->stroke->b));
         } elseif ($paint->stroke instanceof SvgGradient) {
             $resolved = $this->paintGradient($paint->stroke, $shape, $shapeCtm, $patterns, $registry, $strokeOpacity, true);
             $out .= $resolved['ops'];
@@ -295,15 +295,15 @@ final class Renderer
         }
 
         if ($paint->stroke !== null) {
-            $out .= sprintf("%s w\n", self::fmt($paint->strokeWidth));
+            $out .= sprintf("%s w\n", Format::num($paint->strokeWidth));
             $out .= sprintf("%d J\n", $paint->strokeLineCap->toPdfCode());
             $out .= sprintf("%d j\n", $paint->strokeLineJoin->toPdfCode());
             if ($paint->strokeMiterLimit !== 4.0) {
-                $out .= sprintf("%s M\n", self::fmt($paint->strokeMiterLimit));
+                $out .= sprintf("%s M\n", Format::num($paint->strokeMiterLimit));
             }
             if ($paint->strokeDashArray !== []) {
-                $parts = array_map(static fn (float $v): string => self::fmt($v), $paint->strokeDashArray);
-                $out .= sprintf("[%s] %s d\n", implode(' ', $parts), self::fmt($paint->strokeDashOffset));
+                $parts = array_map(static fn (float $v): string => Format::num($v), $paint->strokeDashArray);
+                $out .= sprintf("[%s] %s d\n", implode(' ', $parts), Format::num($paint->strokeDashOffset));
             }
         }
 
@@ -331,7 +331,7 @@ final class Renderer
             if ($bbox->isDegenerate()) {
                 $c = $gradient->stops()[0]->color;
                 $op = $isStroke ? "%s %s %s RG\n" : "%s %s %s rg\n";
-                return ['ops' => sprintf($op, self::fmt($c->r), self::fmt($c->g), self::fmt($c->b)), 'opacity' => $baseOpacity];
+                return ['ops' => sprintf($op, Format::num($c->r), Format::num($c->g), Format::num($c->b)), 'opacity' => $baseOpacity];
             }
             $matrix = $matrix
                 ->compose(SvgMatrix::translate($bbox->x, $bbox->y))
@@ -395,7 +395,7 @@ final class Renderer
 
         $shapeBbox = BoundingBox::of($shape);
         $contentBytes = "/Pattern cs\n/$alphaName scn\n"
-            . sprintf("%s %s %s %s re f\n", self::fmt($shapeBbox->x), self::fmt($shapeBbox->y), self::fmt($shapeBbox->width), self::fmt($shapeBbox->height));
+            . sprintf("%s %s %s %s re f\n", Format::num($shapeBbox->x), Format::num($shapeBbox->y), Format::num($shapeBbox->width), Format::num($shapeBbox->height));
 
         $maskBbox = [$shapeBbox->x, $shapeBbox->y, $shapeBbox->x + $shapeBbox->width, $shapeBbox->y + $shapeBbox->height];
 
@@ -596,17 +596,17 @@ final class Renderer
         if (!$r->hasRoundedCorners()) {
             if ($transform === null) {
                 // Byte-identical output for non-clip path (null transform).
-                return sprintf("%s %s %s %s re\n", self::fmt($r->x), self::fmt($r->y), self::fmt($r->width), self::fmt($r->height));
+                return sprintf("%s %s %s %s re\n", Format::num($r->x), Format::num($r->y), Format::num($r->width), Format::num($r->height));
             }
             // `re` cannot encode rotation/skew; emit the four transformed corners as m/l/l/l/h.
             [$ax, $ay] = $transform->apply($r->x, $r->y);
             [$bx, $by] = $transform->apply($r->x + $r->width, $r->y);
             [$cx, $cy] = $transform->apply($r->x + $r->width, $r->y + $r->height);
             [$dx, $dy] = $transform->apply($r->x, $r->y + $r->height);
-            return sprintf("%s %s m\n", self::fmt($ax), self::fmt($ay))
-                . sprintf("%s %s l\n", self::fmt($bx), self::fmt($by))
-                . sprintf("%s %s l\n", self::fmt($cx), self::fmt($cy))
-                . sprintf("%s %s l\n", self::fmt($dx), self::fmt($dy))
+            return sprintf("%s %s m\n", Format::num($ax), Format::num($ay))
+                . sprintf("%s %s l\n", Format::num($bx), Format::num($by))
+                . sprintf("%s %s l\n", Format::num($cx), Format::num($cy))
+                . sprintf("%s %s l\n", Format::num($dx), Format::num($dy))
                 . "h\n";
         }
         // Clamp radii per SVG spec: rx <= width/2, ry <= height/2.
@@ -618,43 +618,43 @@ final class Renderer
         $h = $r->height;
         $out = '';
         [$sx, $sy] = $this->pt($transform, $x + $w - $rx, $y);
-        $out .= sprintf("%s %s m\n", self::fmt($sx), self::fmt($sy));
+        $out .= sprintf("%s %s m\n", Format::num($sx), Format::num($sy));
         // Top-right corner arc (quarter circle from (x+w-rx, y) to (x+w, y+ry))
         foreach (ArcToBezier::approximate($x + $w - $rx, $y, $rx, $ry, 0.0, false, true, $x + $w, $y + $ry) as [$c1x, $c1y, $c2x, $c2y, $ex, $ey]) {
             [$tc1x, $tc1y] = $this->pt($transform, $c1x, $c1y);
             [$tc2x, $tc2y] = $this->pt($transform, $c2x, $c2y);
             [$tex, $tey]   = $this->pt($transform, $ex, $ey);
-            $out .= sprintf("%s %s %s %s %s %s c\n", self::fmt($tc1x), self::fmt($tc1y), self::fmt($tc2x), self::fmt($tc2y), self::fmt($tex), self::fmt($tey));
+            $out .= sprintf("%s %s %s %s %s %s c\n", Format::num($tc1x), Format::num($tc1y), Format::num($tc2x), Format::num($tc2y), Format::num($tex), Format::num($tey));
         }
         // Right edge
         [$rx2, $ry2] = $this->pt($transform, $x + $w, $y + $h - $ry);
-        $out .= sprintf("%s %s l\n", self::fmt($rx2), self::fmt($ry2));
+        $out .= sprintf("%s %s l\n", Format::num($rx2), Format::num($ry2));
         // Bottom-right corner arc
         foreach (ArcToBezier::approximate($x + $w, $y + $h - $ry, $rx, $ry, 0.0, false, true, $x + $w - $rx, $y + $h) as [$c1x, $c1y, $c2x, $c2y, $ex, $ey]) {
             [$tc1x, $tc1y] = $this->pt($transform, $c1x, $c1y);
             [$tc2x, $tc2y] = $this->pt($transform, $c2x, $c2y);
             [$tex, $tey]   = $this->pt($transform, $ex, $ey);
-            $out .= sprintf("%s %s %s %s %s %s c\n", self::fmt($tc1x), self::fmt($tc1y), self::fmt($tc2x), self::fmt($tc2y), self::fmt($tex), self::fmt($tey));
+            $out .= sprintf("%s %s %s %s %s %s c\n", Format::num($tc1x), Format::num($tc1y), Format::num($tc2x), Format::num($tc2y), Format::num($tex), Format::num($tey));
         }
         // Bottom edge
         [$bex, $bey] = $this->pt($transform, $x + $rx, $y + $h);
-        $out .= sprintf("%s %s l\n", self::fmt($bex), self::fmt($bey));
+        $out .= sprintf("%s %s l\n", Format::num($bex), Format::num($bey));
         // Bottom-left corner arc
         foreach (ArcToBezier::approximate($x + $rx, $y + $h, $rx, $ry, 0.0, false, true, $x, $y + $h - $ry) as [$c1x, $c1y, $c2x, $c2y, $ex, $ey]) {
             [$tc1x, $tc1y] = $this->pt($transform, $c1x, $c1y);
             [$tc2x, $tc2y] = $this->pt($transform, $c2x, $c2y);
             [$tex, $tey]   = $this->pt($transform, $ex, $ey);
-            $out .= sprintf("%s %s %s %s %s %s c\n", self::fmt($tc1x), self::fmt($tc1y), self::fmt($tc2x), self::fmt($tc2y), self::fmt($tex), self::fmt($tey));
+            $out .= sprintf("%s %s %s %s %s %s c\n", Format::num($tc1x), Format::num($tc1y), Format::num($tc2x), Format::num($tc2y), Format::num($tex), Format::num($tey));
         }
         // Left edge
         [$lex, $ley] = $this->pt($transform, $x, $y + $ry);
-        $out .= sprintf("%s %s l\n", self::fmt($lex), self::fmt($ley));
+        $out .= sprintf("%s %s l\n", Format::num($lex), Format::num($ley));
         // Top-left corner arc
         foreach (ArcToBezier::approximate($x, $y + $ry, $rx, $ry, 0.0, false, true, $x + $rx, $y) as [$c1x, $c1y, $c2x, $c2y, $ex, $ey]) {
             [$tc1x, $tc1y] = $this->pt($transform, $c1x, $c1y);
             [$tc2x, $tc2y] = $this->pt($transform, $c2x, $c2y);
             [$tex, $tey]   = $this->pt($transform, $ex, $ey);
-            $out .= sprintf("%s %s %s %s %s %s c\n", self::fmt($tc1x), self::fmt($tc1y), self::fmt($tc2x), self::fmt($tc2y), self::fmt($tex), self::fmt($tey));
+            $out .= sprintf("%s %s %s %s %s %s c\n", Format::num($tc1x), Format::num($tc1y), Format::num($tc2x), Format::num($tc2y), Format::num($tex), Format::num($tey));
         }
         $out .= "h\n";
         return $out;
@@ -692,23 +692,23 @@ final class Renderer
         [$p4ax, $p4ay] = $this->pt($transform, $cx + $kx, $cy - $ry);
         [$p4bx, $p4by] = $this->pt($transform, $cx + $rx, $cy - $ky);
         [$p4cx, $p4cy] = $this->pt($transform, $cx + $rx, $cy);
-        return sprintf("%s %s m\n", self::fmt($p0x), self::fmt($p0y))
+        return sprintf("%s %s m\n", Format::num($p0x), Format::num($p0y))
             . sprintf("%s %s %s %s %s %s c\n",
-                self::fmt($p1ax), self::fmt($p1ay),
-                self::fmt($p1bx), self::fmt($p1by),
-                self::fmt($p1cx), self::fmt($p1cy))
+                Format::num($p1ax), Format::num($p1ay),
+                Format::num($p1bx), Format::num($p1by),
+                Format::num($p1cx), Format::num($p1cy))
             . sprintf("%s %s %s %s %s %s c\n",
-                self::fmt($p2ax), self::fmt($p2ay),
-                self::fmt($p2bx), self::fmt($p2by),
-                self::fmt($p2cx), self::fmt($p2cy))
+                Format::num($p2ax), Format::num($p2ay),
+                Format::num($p2bx), Format::num($p2by),
+                Format::num($p2cx), Format::num($p2cy))
             . sprintf("%s %s %s %s %s %s c\n",
-                self::fmt($p3ax), self::fmt($p3ay),
-                self::fmt($p3bx), self::fmt($p3by),
-                self::fmt($p3cx), self::fmt($p3cy))
+                Format::num($p3ax), Format::num($p3ay),
+                Format::num($p3bx), Format::num($p3by),
+                Format::num($p3cx), Format::num($p3cy))
             . sprintf("%s %s %s %s %s %s c\n",
-                self::fmt($p4ax), self::fmt($p4ay),
-                self::fmt($p4bx), self::fmt($p4by),
-                self::fmt($p4cx), self::fmt($p4cy))
+                Format::num($p4ax), Format::num($p4ay),
+                Format::num($p4bx), Format::num($p4by),
+                Format::num($p4cx), Format::num($p4cy))
             . "h\n";
     }
 
@@ -716,8 +716,8 @@ final class Renderer
     {
         [$x1, $y1] = $this->pt($transform, $l->x1, $l->y1);
         [$x2, $y2] = $this->pt($transform, $l->x2, $l->y2);
-        return sprintf("%s %s m\n", self::fmt($x1), self::fmt($y1))
-            . sprintf("%s %s l\n", self::fmt($x2), self::fmt($y2));
+        return sprintf("%s %s m\n", Format::num($x1), Format::num($y1))
+            . sprintf("%s %s l\n", Format::num($x2), Format::num($y2));
     }
 
     private function emitPolygon(SvgPolygon|SvgPolyline $p, bool $closed, ?SvgMatrix $transform = null): string
@@ -726,10 +726,10 @@ final class Renderer
             return '';
         }
         [$fx, $fy] = $this->pt($transform, $p->points[0][0], $p->points[0][1]);
-        $out = sprintf("%s %s m\n", self::fmt($fx), self::fmt($fy));
+        $out = sprintf("%s %s m\n", Format::num($fx), Format::num($fy));
         for ($i = 1, $n = count($p->points); $i < $n; $i++) {
             [$lx, $ly] = $this->pt($transform, $p->points[$i][0], $p->points[$i][1]);
-            $out .= sprintf("%s %s l\n", self::fmt($lx), self::fmt($ly));
+            $out .= sprintf("%s %s l\n", Format::num($lx), Format::num($ly));
         }
         if ($closed) {
             $out .= "h\n";
@@ -745,12 +745,12 @@ final class Renderer
         foreach ($p->commands as $cmd) {
             if ($cmd instanceof MoveTo) {
                 [$tx, $ty] = $this->pt($transform, $cmd->x, $cmd->y);
-                $out .= sprintf("%s %s m\n", self::fmt($tx), self::fmt($ty));
+                $out .= sprintf("%s %s m\n", Format::num($tx), Format::num($ty));
                 $cx = $cmd->x;
                 $cy = $cmd->y;
             } elseif ($cmd instanceof LineTo) {
                 [$tx, $ty] = $this->pt($transform, $cmd->x, $cmd->y);
-                $out .= sprintf("%s %s l\n", self::fmt($tx), self::fmt($ty));
+                $out .= sprintf("%s %s l\n", Format::num($tx), Format::num($ty));
                 $cx = $cmd->x;
                 $cy = $cmd->y;
             } elseif ($cmd instanceof CubicBezier) {
@@ -758,9 +758,9 @@ final class Renderer
                 [$tc2x, $tc2y] = $this->pt($transform, $cmd->c2x, $cmd->c2y);
                 [$tex, $tey]   = $this->pt($transform, $cmd->x, $cmd->y);
                 $out .= sprintf("%s %s %s %s %s %s c\n",
-                    self::fmt($tc1x), self::fmt($tc1y),
-                    self::fmt($tc2x), self::fmt($tc2y),
-                    self::fmt($tex), self::fmt($tey));
+                    Format::num($tc1x), Format::num($tc1y),
+                    Format::num($tc2x), Format::num($tc2y),
+                    Format::num($tex), Format::num($tey));
                 $cx = $cmd->x;
                 $cy = $cmd->y;
             } elseif ($cmd instanceof QuadraticBezier) {
@@ -773,9 +773,9 @@ final class Renderer
                 [$tc2x, $tc2y] = $this->pt($transform, $c2x, $c2y);
                 [$tex, $tey]   = $this->pt($transform, $cmd->x, $cmd->y);
                 $out .= sprintf("%s %s %s %s %s %s c\n",
-                    self::fmt($tc1x), self::fmt($tc1y),
-                    self::fmt($tc2x), self::fmt($tc2y),
-                    self::fmt($tex), self::fmt($tey));
+                    Format::num($tc1x), Format::num($tc1y),
+                    Format::num($tc2x), Format::num($tc2y),
+                    Format::num($tex), Format::num($tey));
                 $cx = $cmd->x;
                 $cy = $cmd->y;
             } elseif ($cmd instanceof Arc) {
@@ -788,9 +788,9 @@ final class Renderer
                     [$tc2x, $tc2y] = $this->pt($transform, $c2x, $c2y);
                     [$tex, $tey]   = $this->pt($transform, $ex, $ey);
                     $out .= sprintf("%s %s %s %s %s %s c\n",
-                        self::fmt($tc1x), self::fmt($tc1y),
-                        self::fmt($tc2x), self::fmt($tc2y),
-                        self::fmt($tex), self::fmt($tey));
+                        Format::num($tc1x), Format::num($tc1y),
+                        Format::num($tc2x), Format::num($tc2y),
+                        Format::num($tex), Format::num($tey));
                 }
                 $cx = $cmd->x;
                 $cy = $cmd->y;
@@ -1003,7 +1003,7 @@ final class Renderer
         // place the image with ONLY its region-local cm, mirroring renderImage.
         // Re-emitting $ctm here would double-apply it.
         $out = "q\n";
-        $out .= sprintf("%s 0 0 %s %s %s cm\n", self::fmt($regionW), self::fmt(-$regionH), self::fmt($regionX), self::fmt($regionY + $regionH));
+        $out .= sprintf("%s 0 0 %s %s %s cm\n", Format::num($regionW), Format::num(-$regionH), Format::num($regionX), Format::num($regionY + $regionH));
         $out .= '/ImF' . $index . " Do\n";
         $out .= "Q\n";
         $out .= $this->renderTextOnly($node->child, $registry);
@@ -1143,9 +1143,9 @@ final class Renderer
             $out .= '/' . $name . " gs\n";
         }
         if ($img->aspectRatio->align !== Align::NONE && $img->aspectRatio->meetOrSlice === MeetOrSlice::SLICE) {
-            $out .= sprintf("%s %s %s %s re\nW n\n", self::fmt($img->x), self::fmt($img->y), self::fmt($img->width), self::fmt($img->height));
+            $out .= sprintf("%s %s %s %s re\nW n\n", Format::num($img->x), Format::num($img->y), Format::num($img->width), Format::num($img->height));
         }
-        $out .= sprintf("%s 0 0 %s %s %s cm\n", self::fmt($fw), self::fmt(-$fh), self::fmt($fx), self::fmt($fy + $fh));
+        $out .= sprintf("%s 0 0 %s %s %s cm\n", Format::num($fw), Format::num(-$fh), Format::num($fx), Format::num($fy + $fh));
         $out .= '/Im' . $img->imageIndex . " Do\n";
         $out .= "Q\n";
         return $out;
@@ -1224,17 +1224,17 @@ final class Renderer
             $shortName = $engine->registerOn($this->fontRegistry);
             $this->usedFonts[$shortName] = true;
             if ($span !== $currentSpan) {
-                $body .= sprintf("/%s %s Tf\n", $shortName, self::fmt($span->fontSize));
+                $body .= sprintf("/%s %s Tf\n", $shortName, Format::num($span->fontSize));
                 $gs = $registry->nameFor($span->fillOpacity, $span->strokeOpacity);
                 if ($gs !== '') {
                     $body .= '/' . $gs . " gs\n";
                 }
                 if ($hasFill) {
-                    $body .= sprintf("%s %s %s rg\n", self::fmt($fill->r), self::fmt($fill->g), self::fmt($fill->b));
+                    $body .= sprintf("%s %s %s rg\n", Format::num($fill->r), Format::num($fill->g), Format::num($fill->b));
                 }
                 if ($hasStroke) {
-                    $body .= sprintf("%s %s %s RG\n", self::fmt($stroke->r), self::fmt($stroke->g), self::fmt($stroke->b));
-                    $body .= sprintf("%s w\n", self::fmt($span->strokeWidth));
+                    $body .= sprintf("%s %s %s RG\n", Format::num($stroke->r), Format::num($stroke->g), Format::num($stroke->b));
+                    $body .= sprintf("%s w\n", Format::num($span->strokeWidth));
                 }
                 $mode = ($hasFill && $hasStroke) ? 2 : ($hasStroke ? 1 : 0);
                 $body .= $mode . " Tr\n";
@@ -1253,8 +1253,8 @@ final class Renderer
             $oy = $pt['y'] - $w / 2.0 * $sin;
             $body .= sprintf(
                 "%s %s %s %s %s %s Tm\n",
-                self::fmt($cos), self::fmt($sin), self::fmt($sin), self::fmt(-$cos),
-                self::fmt($ox), self::fmt($oy),
+                Format::num($cos), Format::num($sin), Format::num($sin), Format::num(-$cos),
+                Format::num($ox), Format::num($oy),
             );
             $body .= $engine->encodeShowText($ch);
         }
@@ -1337,7 +1337,7 @@ final class Renderer
         $shortName = $engine->registerOn($this->fontRegistry);
         $this->usedFonts[$shortName] = true;
 
-        $out = sprintf("/%s %s Tf\n", $shortName, self::fmt($span->fontSize));
+        $out = sprintf("/%s %s Tf\n", $shortName, Format::num($span->fontSize));
 
         $gs = $registry->nameFor($span->fillOpacity, $span->strokeOpacity);
         if ($gs !== '') {
@@ -1345,16 +1345,16 @@ final class Renderer
         }
 
         if ($hasFill) {
-            $out .= sprintf("%s %s %s rg\n", self::fmt($span->fill->r), self::fmt($span->fill->g), self::fmt($span->fill->b));
+            $out .= sprintf("%s %s %s rg\n", Format::num($span->fill->r), Format::num($span->fill->g), Format::num($span->fill->b));
         }
         if ($hasStroke) {
-            $out .= sprintf("%s %s %s RG\n", self::fmt($span->stroke->r), self::fmt($span->stroke->g), self::fmt($span->stroke->b));
-            $out .= sprintf("%s w\n", self::fmt($span->strokeWidth));
+            $out .= sprintf("%s %s %s RG\n", Format::num($span->stroke->r), Format::num($span->stroke->g), Format::num($span->stroke->b));
+            $out .= sprintf("%s w\n", Format::num($span->strokeWidth));
         }
 
         $mode = ($hasFill && $hasStroke) ? 2 : ($hasStroke ? 1 : 0);
         $out .= $mode . " Tr\n";
-        $out .= sprintf("1 0 0 -1 %s %s Tm\n", self::fmt($px), self::fmt($py));
+        $out .= sprintf("1 0 0 -1 %s %s Tm\n", Format::num($px), Format::num($py));
         $out .= $engine->encodeShowText($span->text);
         return $out;
     }
@@ -1416,18 +1416,9 @@ final class Renderer
     private static function cmFromMatrix(SvgMatrix $m): string
     {
         return sprintf('%s %s %s %s %s %s cm',
-            self::fmt($m->a), self::fmt($m->b),
-            self::fmt($m->c), self::fmt($m->d),
-            self::fmt($m->e), self::fmt($m->f),
+            Format::num($m->a), Format::num($m->b),
+            Format::num($m->c), Format::num($m->d),
+            Format::num($m->e), Format::num($m->f),
         );
-    }
-
-    /**
-     * Stable, locale-independent number formatting. Trailing zeros and the
-     * trailing decimal point are stripped. Critical for byte-identity goldens.
-     */
-    private static function fmt(float $v): string
-    {
-        return Format::num($v);
     }
 }

@@ -6,6 +6,7 @@ namespace DragonOfMercy\PhpPdf\Form;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Form\Action\FieldActions;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 
 /**
  * Combobox (dropdown) AcroForm field. `$options` accepts two shapes:
@@ -42,8 +43,8 @@ final readonly class Combobox implements FormField
         if ($width <= 0 || $height <= 0) {
             throw new PdfException(sprintf(
                 'Field width and height must be positive, got w=%s h=%s',
-                self::formatNumber($width),
-                self::formatNumber($height),
+                PdfNumber::forMessage($width),
+                PdfNumber::forMessage($height),
             ));
         }
         if ($name === '') {
@@ -78,13 +79,5 @@ final readonly class Combobox implements FormField
     public function actions(): ?FieldActions
     {
         return $this->actions;
-    }
-
-    private static function formatNumber(float $v): string
-    {
-        if ((float) (int) $v === $v) {
-            return (string) (int) $v;
-        }
-        return (string) $v;
     }
 }

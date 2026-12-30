@@ -10,6 +10,7 @@ use DragonOfMercy\PhpPdf\Font;
 use DragonOfMercy\PhpPdf\Form\Action\FieldActions;
 use DragonOfMercy\PhpPdf\Signature\Signature;
 use DragonOfMercy\PhpPdf\Signature\SignatureDictionaryEmitter;
+use DragonOfMercy\PhpPdf\Svg\Format;
 use DragonOfMercy\PhpPdf\TextAlign;
 use DragonOfMercy\PhpPdf\Unit;
 use DragonOfMercy\PhpPdf\Writer\Object\CompressedStream;
@@ -1271,7 +1272,7 @@ final readonly class AcroFormEmitter
         $color = $appearance->textColor !== null ? self::colorSetter($appearance->textColor) : '0 g';
         $alias = $appearance->font !== null ? self::fontAlias($appearance->font) : 'Helv';
         $size = $appearance->fontSize ?? 10.0;
-        return sprintf('%s /%s %s Tf', $color, $alias, self::formatNum($size));
+        return sprintf('%s /%s %s Tf', $color, $alias, Format::num($size));
     }
 
     /**
@@ -1283,27 +1284,14 @@ final readonly class AcroFormEmitter
     {
         $components = $c->rgbComponents();
         if ($components[0] === $components[1] && $components[1] === $components[2]) {
-            return self::formatNum($components[0]) . ' g';
+            return Format::num($components[0]) . ' g';
         }
         return sprintf(
             '%s %s %s rg',
-            self::formatNum($components[0]),
-            self::formatNum($components[1]),
-            self::formatNum($components[2]),
+            Format::num($components[0]),
+            Format::num($components[1]),
+            Format::num($components[2]),
         );
-    }
-
-    /**
-     * Compact deterministic float formatting mirroring PdfNumber::ofFloat,
-     * but reusable for substrings inside a /DA literal.
-     */
-    private static function formatNum(float $v): string
-    {
-        if ((float) (int) $v === $v) {
-            return (string) (int) $v;
-        }
-        $formatted = rtrim(rtrim(number_format($v, 6, '.', ''), '0'), '.');
-        return $formatted === '' || $formatted === '-' ? '0' : $formatted;
     }
 
     /**

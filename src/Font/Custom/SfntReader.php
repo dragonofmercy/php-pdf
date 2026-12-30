@@ -7,9 +7,9 @@ namespace DragonOfMercy\PhpPdf\Font\Custom;
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 
 /**
- * Pure big-endian sfnt readers shared by GlyphClosure and TtfSubsetter.
- * Self-contained: does not depend on TtfParser (whose golden output must
- * not drift). Assumes already-validated TTF bytes (registration parsed them).
+ * Pure big-endian sfnt readers shared by TtfParser, GlyphClosure and
+ * TtfSubsetter. The higher-level helpers assume already-validated TTF bytes
+ * (registration parsed them).
  *
  * @internal
  */

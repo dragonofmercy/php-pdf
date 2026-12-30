@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Form\Action;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
+use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 
 /**
  * Validate helper for a field's V trigger. range() wraps Adobe AFRange_Validate;
@@ -22,8 +23,8 @@ final readonly class Validate
         if ($min !== null && $max !== null && $min > $max) {
             throw new PdfException(sprintf(
                 'Validate::range min (%s) cannot exceed max (%s)',
-                self::num($min),
-                self::num($max),
+                PdfNumber::forMessage($min),
+                PdfNumber::forMessage($max),
             ));
         }
         $bGreater = $min !== null ? 'true' : 'false';
@@ -31,9 +32,9 @@ final readonly class Validate
         return new self(sprintf(
             'AFRange_Validate(%s, %s, %s, %s);',
             $bGreater,
-            self::num($min ?? 0.0),
+            PdfNumber::forMessage($min ?? 0.0),
             $bLess,
-            self::num($max ?? 0.0),
+            PdfNumber::forMessage($max ?? 0.0),
         ));
     }
 
@@ -48,13 +49,5 @@ final readonly class Validate
     public function js(): string
     {
         return $this->js;
-    }
-
-    private static function num(float $v): string
-    {
-        if ((float) (int) $v === $v) {
-            return (string) (int) $v;
-        }
-        return (string) $v;
     }
 }

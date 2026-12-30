@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DragonOfMercy\PhpPdf\Form;
 
 use DragonOfMercy\PhpPdf\Color;
+use DragonOfMercy\PhpPdf\Svg\Format;
 
 /**
  * Generates the /On and /Off appearance stream contents for a Radio widget.
@@ -33,19 +34,19 @@ final class RadioAppearance
         $onContent = sprintf(
             "q\n%s rg\n%s %s m\n%s %s %s %s %s %s c\n%s %s %s %s %s %s c\n%s %s %s %s %s %s c\n%s %s %s %s %s %s c\n f\nQ\n",
             $colorOp,
-            self::n($cx - $r), self::n($cy),
-            self::n($cx - $r), self::n($cy + $k),
-            self::n($cx - $k), self::n($cy + $r),
-            self::n($cx),       self::n($cy + $r),
-            self::n($cx + $k), self::n($cy + $r),
-            self::n($cx + $r), self::n($cy + $k),
-            self::n($cx + $r), self::n($cy),
-            self::n($cx + $r), self::n($cy - $k),
-            self::n($cx + $k), self::n($cy - $r),
-            self::n($cx),       self::n($cy - $r),
-            self::n($cx - $k), self::n($cy - $r),
-            self::n($cx - $r), self::n($cy - $k),
-            self::n($cx - $r), self::n($cy),
+            Format::num($cx - $r), Format::num($cy),
+            Format::num($cx - $r), Format::num($cy + $k),
+            Format::num($cx - $k), Format::num($cy + $r),
+            Format::num($cx),       Format::num($cy + $r),
+            Format::num($cx + $k), Format::num($cy + $r),
+            Format::num($cx + $r), Format::num($cy + $k),
+            Format::num($cx + $r), Format::num($cy),
+            Format::num($cx + $r), Format::num($cy - $k),
+            Format::num($cx + $k), Format::num($cy - $r),
+            Format::num($cx),       Format::num($cy - $r),
+            Format::num($cx - $k), Format::num($cy - $r),
+            Format::num($cx - $r), Format::num($cy - $k),
+            Format::num($cx - $r), Format::num($cy),
         );
 
         return [
@@ -58,14 +59,6 @@ final class RadioAppearance
     private static function colorOp(Color $c): string
     {
         $components = $c->rgbComponents();
-        return sprintf('%s %s %s', self::n($components[0]), self::n($components[1]), self::n($components[2]));
-    }
-
-    private static function n(float $v): string
-    {
-        if ((float) (int) $v === $v) {
-            return (string) (int) $v;
-        }
-        return rtrim(rtrim(number_format($v, 6, '.', ''), '0'), '.');
+        return sprintf('%s %s %s', Format::num($components[0]), Format::num($components[1]), Format::num($components[2]));
     }
 }

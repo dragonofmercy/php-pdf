@@ -26,6 +26,12 @@ final readonly class PdfNumber implements PdfObject
         return new self($value, false);
     }
 
+    /** A number as quoted in exception messages: integral values without a decimal point. */
+    public static function forMessage(float $v): string
+    {
+        return (float) (int) $v === $v ? (string) (int) $v : (string) $v;
+    }
+
     /** @internal */
     public function value(): int|float
     {

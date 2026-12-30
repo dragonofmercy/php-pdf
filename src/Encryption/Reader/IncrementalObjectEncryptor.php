@@ -118,7 +118,7 @@ final readonly class IncrementalObjectEncryptor
                 $strKey,
                 $strCipher,
             ),
-            $value instanceof HexString => $this->encryptString(self::decodeHex($value->hex()), $strKey, $strCipher),
+            $value instanceof HexString => $this->encryptString($value->bytes('encryption'), $strKey, $strCipher),
             $value instanceof Dictionary => $this->encryptDictionary($value, $strKey, $stmKey),
             $value instanceof PdfArray => $this->encryptArray($value, $strKey, $stmKey),
             $value instanceof Stream => $this->encryptStreamBody(Dictionary::empty(), $value->content(), $stmKey, $stmCipher),
@@ -197,14 +197,5 @@ final readonly class IncrementalObjectEncryptor
             StreamCipher::Rc4 => Rc4Cipher::apply($key, $data),
             StreamCipher::Aesv2, StreamCipher::Aesv3 => AesCbcEncryptor::encrypt($key, $data, $this->ivSource),
         };
-    }
-
-    private static function decodeHex(string $hex): string
-    {
-        $bytes = hex2bin($hex);
-        if ($bytes === false) {
-            throw new PdfException("Invalid hex string for encryption: {$hex}");
-        }
-        return $bytes;
     }
 }

@@ -1679,10 +1679,10 @@ final class Document
             $dict = $dict->withEntry(Name::of('Producer'), TextString::of($m->producer));
         }
         if ($m->creationDate !== null) {
-            $dict = $dict->withEntry(Name::of('CreationDate'), PdfString::of($this->formatPdfDate($m->creationDate)));
+            $dict = $dict->withEntry(Name::of('CreationDate'), PdfString::of(PdfDate::format($m->creationDate)));
         }
         if ($m->modDate !== null) {
-            $dict = $dict->withEntry(Name::of('ModDate'), PdfString::of($this->formatPdfDate($m->modDate)));
+            $dict = $dict->withEntry(Name::of('ModDate'), PdfString::of(PdfDate::format($m->modDate)));
         }
         if ($m->trapped !== null) {
             $dict = $dict->withEntry(Name::of('Trapped'), Name::of($m->trapped ? 'True' : 'False'));
@@ -1731,11 +1731,6 @@ final class Document
         $body .= $trailer->toBytes();
 
         return $body;
-    }
-
-    private function formatPdfDate(DateTimeImmutable $date): string
-    {
-        return PdfDate::format($date);
     }
 
     private function deriveDocumentId(Metadata $m): string

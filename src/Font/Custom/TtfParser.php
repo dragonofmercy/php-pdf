@@ -156,28 +156,13 @@ final class TtfParser
         }
         $offset = $entry['offset'];
         return [
-            'unitsPerEm' => self::readUint16($bytes, $offset + 18),
-            'xMin' => self::readInt16($bytes, $offset + 36),
-            'yMin' => self::readInt16($bytes, $offset + 38),
-            'xMax' => self::readInt16($bytes, $offset + 40),
-            'yMax' => self::readInt16($bytes, $offset + 42),
-            'macStyle' => self::readUint16($bytes, $offset + 44),
+            'unitsPerEm' => SfntReader::u16($bytes, $offset + 18),
+            'xMin' => SfntReader::i16($bytes, $offset + 36),
+            'yMin' => SfntReader::i16($bytes, $offset + 38),
+            'xMax' => SfntReader::i16($bytes, $offset + 40),
+            'yMax' => SfntReader::i16($bytes, $offset + 42),
+            'macStyle' => SfntReader::u16($bytes, $offset + 44),
         ];
-    }
-
-    private static function readUint16(string $bytes, int $offset): int
-    {
-        $unpacked = unpack('nv', substr($bytes, $offset, 2));
-        if ($unpacked === false || !is_int($unpacked['v'])) {
-            throw new PdfException("Cannot read uint16 at offset {$offset}");
-        }
-        return $unpacked['v'];
-    }
-
-    private static function readInt16(string $bytes, int $offset): int
-    {
-        $v = self::readUint16($bytes, $offset);
-        return $v >= 0x8000 ? $v - 0x10000 : $v;
     }
 
     /**
@@ -191,9 +176,9 @@ final class TtfParser
             throw new PdfException("Invalid 'hhea' table in {$ctx}: too short");
         }
         return [
-            'ascender' => self::readInt16($bytes, $entry['offset'] + 4),
-            'descender' => self::readInt16($bytes, $entry['offset'] + 6),
-            'numberOfHMetrics' => self::readUint16($bytes, $entry['offset'] + 34),
+            'ascender' => SfntReader::i16($bytes, $entry['offset'] + 4),
+            'descender' => SfntReader::i16($bytes, $entry['offset'] + 6),
+            'numberOfHMetrics' => SfntReader::u16($bytes, $entry['offset'] + 34),
         ];
     }
 
@@ -207,7 +192,7 @@ final class TtfParser
         if ($entry['length'] < 6) {
             throw new PdfException("Invalid 'maxp' table in {$ctx}: too short");
         }
-        return ['numGlyphs' => self::readUint16($bytes, $entry['offset'] + 4)];
+        return ['numGlyphs' => SfntReader::u16($bytes, $entry['offset'] + 4)];
     }
 
     /**
@@ -225,16 +210,16 @@ final class TtfParser
             throw new PdfException("Invalid 'OS/2' table in {$ctx}: too short");
         }
         $offset = $entry['offset'];
-        $version = self::readUint16($bytes, $offset);
-        $weightClass = self::readUint16($bytes, $offset + 4);
-        $sFamilyClass = self::readInt16($bytes, $offset + 32);
-        $fsSelection = self::readUint16($bytes, $offset + 62);
-        $typoAscender = self::readInt16($bytes, $offset + 68);
-        $typoDescender = self::readInt16($bytes, $offset + 70);
+        $version = SfntReader::u16($bytes, $offset);
+        $weightClass = SfntReader::u16($bytes, $offset + 4);
+        $sFamilyClass = SfntReader::i16($bytes, $offset + 32);
+        $fsSelection = SfntReader::u16($bytes, $offset + 62);
+        $typoAscender = SfntReader::i16($bytes, $offset + 68);
+        $typoDescender = SfntReader::i16($bytes, $offset + 70);
 
         if ($version >= 2 && $entry['length'] >= 90) {
-            $xHeight = self::readInt16($bytes, $offset + 86);
-            $capHeight = self::readInt16($bytes, $offset + 88);
+            $xHeight = SfntReader::i16($bytes, $offset + 86);
+            $capHeight = SfntReader::i16($bytes, $offset + 88);
         } else {
             $capHeight = (int) round($typoAscender * 0.7);
             $xHeight = (int) round($typoAscender * 0.5);
@@ -261,21 +246,12 @@ final class TtfParser
         if ($entry['length'] < 32) {
             throw new PdfException("Invalid 'post' table in {$ctx}: too short");
         }
-        $italicAngle = self::readUint32($bytes, $entry['offset'] + 4);
+        $italicAngle = SfntReader::u32($bytes, $entry['offset'] + 4);
         if ($italicAngle >= 0x80000000) {
             $italicAngle -= 0x100000000;
         }
-        $isFixedPitch = self::readUint32($bytes, $entry['offset'] + 12);
+        $isFixedPitch = SfntReader::u32($bytes, $entry['offset'] + 12);
         return ['italicAngle' => $italicAngle, 'isFixedPitch' => $isFixedPitch];
-    }
-
-    private static function readUint32(string $bytes, int $offset): int
-    {
-        $unpacked = unpack('Nv', substr($bytes, $offset, 4));
-        if ($unpacked === false || !is_int($unpacked['v'])) {
-            throw new PdfException("Cannot read uint32 at offset {$offset}");
-        }
-        return $unpacked['v'];
     }
 
     /**
@@ -292,18 +268,18 @@ final class TtfParser
         if ($entry['length'] < 6) {
             throw new PdfException("Invalid 'name' table in {$ctx}: too short");
         }
-        $count = self::readUint16($bytes, $offset + 2);
-        $stringOffset = self::readUint16($bytes, $offset + 4);
+        $count = SfntReader::u16($bytes, $offset + 2);
+        $stringOffset = SfntReader::u16($bytes, $offset + 4);
 
         /** @var array{0: int, 1: string, 2: int}|null $best */
         $best = null;
         for ($i = 0; $i < $count; $i++) {
             $rec = $offset + 6 + $i * 12;
-            $platformId = self::readUint16($bytes, $rec);
-            $encodingId = self::readUint16($bytes, $rec + 2);
-            $nameId = self::readUint16($bytes, $rec + 6);
-            $length = self::readUint16($bytes, $rec + 8);
-            $strOffset = self::readUint16($bytes, $rec + 10);
+            $platformId = SfntReader::u16($bytes, $rec);
+            $encodingId = SfntReader::u16($bytes, $rec + 2);
+            $nameId = SfntReader::u16($bytes, $rec + 6);
+            $length = SfntReader::u16($bytes, $rec + 8);
+            $strOffset = SfntReader::u16($bytes, $rec + 10);
 
             if ($nameId !== 6) {
                 continue;
@@ -359,14 +335,14 @@ final class TtfParser
         if ($entry['length'] < 4) {
             throw new PdfException("Invalid 'cmap' table in {$ctx}: too short");
         }
-        $numTables = self::readUint16($bytes, $base + 2);
+        $numTables = SfntReader::u16($bytes, $base + 2);
 
         $best12 = null;
         $best4 = null;
         for ($i = 0; $i < $numTables; $i++) {
             $rec = $base + 4 + $i * 8;
-            $subOffset = self::readUint32($bytes, $rec + 4);
-            $format = self::readUint16($bytes, $base + $subOffset);
+            $subOffset = SfntReader::u32($bytes, $rec + 4);
+            $format = SfntReader::u16($bytes, $base + $subOffset);
 
             if ($format === 12 && $best12 === null) {
                 $best12 = $base + $subOffset;
@@ -390,7 +366,7 @@ final class TtfParser
      */
     private static function parseCmapFormat4(string $bytes, int $offset): array
     {
-        $segCountX2 = self::readUint16($bytes, $offset + 6);
+        $segCountX2 = SfntReader::u16($bytes, $offset + 6);
         $segCount = (int) ($segCountX2 / 2);
 
         $endCodes = [];
@@ -400,15 +376,15 @@ final class TtfParser
 
         $cursor = $offset + 14;
         for ($i = 0; $i < $segCount; $i++) {
-            $endCodes[] = self::readUint16($bytes, $cursor + $i * 2);
+            $endCodes[] = SfntReader::u16($bytes, $cursor + $i * 2);
         }
         $cursor += $segCountX2 + 2;
         for ($i = 0; $i < $segCount; $i++) {
-            $startCodes[] = self::readUint16($bytes, $cursor + $i * 2);
+            $startCodes[] = SfntReader::u16($bytes, $cursor + $i * 2);
         }
         $cursor += $segCountX2;
         for ($i = 0; $i < $segCount; $i++) {
-            $delta = self::readUint16($bytes, $cursor + $i * 2);
+            $delta = SfntReader::u16($bytes, $cursor + $i * 2);
             if ($delta >= 0x8000) {
                 $delta -= 0x10000;
             }
@@ -417,7 +393,7 @@ final class TtfParser
         $cursor += $segCountX2;
         $idRangeOffsetsBase = $cursor;
         for ($i = 0; $i < $segCount; $i++) {
-            $idRangeOffsets[] = self::readUint16($bytes, $cursor + $i * 2);
+            $idRangeOffsets[] = SfntReader::u16($bytes, $cursor + $i * 2);
         }
 
         $result = [];
@@ -434,7 +410,7 @@ final class TtfParser
                     $gid = ($cp + $delta) & 0xFFFF;
                 } else {
                     $glyphAddr = $idRangeOffsetsBase + $i * 2 + ($cp - $start) * 2 + $rangeOffset;
-                    $glyph = self::readUint16($bytes, $glyphAddr);
+                    $glyph = SfntReader::u16($bytes, $glyphAddr);
                     $gid = $glyph === 0 ? 0 : ($glyph + $delta) & 0xFFFF;
                 }
                 if ($gid !== 0) {
@@ -450,13 +426,13 @@ final class TtfParser
      */
     private static function parseCmapFormat12(string $bytes, int $offset, int $numGlyphs, string $ctx): array
     {
-        $numGroups = self::readUint32($bytes, $offset + 12);
+        $numGroups = SfntReader::u32($bytes, $offset + 12);
         $result = [];
         for ($i = 0; $i < $numGroups; $i++) {
             $g = $offset + 16 + $i * 12;
-            $start = self::readUint32($bytes, $g);
-            $end = self::readUint32($bytes, $g + 4);
-            $gidStart = self::readUint32($bytes, $g + 8);
+            $start = SfntReader::u32($bytes, $g);
+            $end = SfntReader::u32($bytes, $g + 4);
+            $gidStart = SfntReader::u32($bytes, $g + 8);
             $gidEnd = $gidStart + $end - $start;
             if ($end < $start || $end > 0x10FFFF || $gidEnd >= $numGlyphs) {
                 throw new PdfException(sprintf(
@@ -492,7 +468,7 @@ final class TtfParser
         $widths = [];
         $lastAdvance = 0;
         for ($g = 0; $g < $numberOfHMetrics; $g++) {
-            $w = self::readUint16($bytes, $offset + $g * 4);
+            $w = SfntReader::u16($bytes, $offset + $g * 4);
             $widths[$g] = $w;
             $lastAdvance = $w;
         }

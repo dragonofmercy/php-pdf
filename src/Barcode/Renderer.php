@@ -66,6 +66,35 @@ final class Renderer
     }
 
     /**
+     * Symmetrically pads a 2D matrix with `false` modules on every side.
+     *
+     * @param list<list<bool>> $matrix
+     * @return list<list<bool>>
+     */
+    public static function padMatrix(array $matrix, int $quiet): array
+    {
+        $size = count($matrix);
+        $width = $size + 2 * $quiet;
+        $emptyRow = array_fill(0, $width, false);
+        $result = [];
+        for ($i = 0; $i < $quiet; $i++) {
+            $result[] = $emptyRow;
+        }
+        foreach ($matrix as $row) {
+            $padded = array_merge(
+                array_fill(0, $quiet, false),
+                $row,
+                array_fill(0, $quiet, false),
+            );
+            $result[] = $padded;
+        }
+        for ($i = 0; $i < $quiet; $i++) {
+            $result[] = $emptyRow;
+        }
+        return $result;
+    }
+
+    /**
      * Wrap a body of `re` operators in q ... color ... f Q so a single fill
      * paints all rects and the page state is restored.
      */
