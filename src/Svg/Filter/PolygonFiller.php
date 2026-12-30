@@ -62,10 +62,11 @@ final class PolygonFiller
                 // An edge crossing the sample line counts for the samples on its left, a
                 // prefix of the line: record the winding change at the end of that prefix.
                 $deltas = [0 => 0];
-                foreach ($edges as [$x1, $y1, $x2, $y2]) {
-                    if (($y1 > $sampleY) === ($y2 > $sampleY)) {
+                foreach ($edges as $edge) {
+                    if (($edge[1] > $sampleY) === ($edge[3] > $sampleY)) {
                         continue;
                     }
+                    [$x1, $y1, $x2, $y2] = $edge;
                     $upward = $y1 <= $sampleY;
                     $dy = $y2 - $y1;
                     $cross = ($x2 - $x1) * ($sampleY - $y1);

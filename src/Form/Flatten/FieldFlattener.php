@@ -36,7 +36,7 @@ final class FieldFlattener
     /** Annotation /F bits that keep a widget off the screen: Hidden (2) and NoView (32). */
     private const int INVISIBLE_FLAGS = 2 | 32;
 
-    /** @var array<int, ?string> checkedState() by field object number, as it reads every widget of the field */
+    /** @var array<int, ?string> checkedState() by field object id (inline fields all have object number 0), as it reads every widget of the field */
     private array $checkedStates = [];
 
     public function __construct(
@@ -227,14 +227,14 @@ final class FieldFlattener
      */
     private function checkedState(FlattenTarget $target): ?string
     {
-        $number = $target->field->objectNumber;
-        if (array_key_exists($number, $this->checkedStates)) {
-            return $this->checkedStates[$number];
+        $fieldId = spl_object_id($target->field);
+        if (array_key_exists($fieldId, $this->checkedStates)) {
+            return $this->checkedStates[$fieldId];
         }
         $onStates = $this->applier->onStates($target->field);
         $stored = $target->filled ? null : DictReader::name($target->field->dict, 'V', $this->reader->resolve(...));
 
-        return $this->checkedStates[$number] = $stored !== null && in_array($stored, $onStates, true)
+        return $this->checkedStates[$fieldId] = $stored !== null && in_array($stored, $onStates, true)
             ? $stored
             : FieldValueApplier::firstOnState($onStates);
     }
