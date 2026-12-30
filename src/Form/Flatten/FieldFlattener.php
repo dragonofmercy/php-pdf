@@ -198,12 +198,14 @@ final class FieldFlattener
 
     /**
      * The state name to burn for a checkbox/radio widget: the one it shows now,
-     * unless its appearance is out of date, then its on-state when the final value
-     * selects it, else 'Off'.
+     * unless a value says its appearance is out of date, then its on-state when the
+     * final value selects it, else 'Off'.
      */
     private function wantedState(FlattenTarget $target, Dictionary $widget, Dictionary $nDict): string
     {
-        if (!$target->regenerate) {
+        $stored = $this->resolveEntry($target->field->dict, 'V');
+        $hasValue = $target->filled || ($stored !== null && !$stored instanceof PdfNull);
+        if (!$target->regenerate || !$hasValue) {
             $shown = DictReader::name($widget, 'AS', $this->reader->resolve(...));
             if ($shown !== null && ($shown === 'Off' || $nDict->get(Name::of($shown)) !== null)) {
                 return $shown;

@@ -271,13 +271,22 @@ final class FlattenFieldsTest extends TestCase
         self::assertSame('<< /XObject << /PXFlat0 13 0 R >> >>', $resources?->toBytes());
     }
 
-    public function testFlattenBurnsTheStateTheWidgetShowsWhenTheFieldHasNoValue(): void
+    #[DataProvider('needAppearances')]
+    public function testFlattenBurnsTheStateTheWidgetShowsWhenTheFieldHasNoValue(string $formEntries): void
     {
         $out = self::flattenHandBuiltForm('10 0 R', '10 0 R', [
+            4 => "<< /Fields [10 0 R] {$formEntries} >>",
             10 => '<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /AS /Yes /Rect [10 700 30 720] /AP << /N << /Yes 13 0 R >> >> >>',
         ]);
 
         self::assertSame('<< /XObject << /PXFlat0 13 0 R >> >>', PdfReader::fromBytes($out)->page(1)->resources?->toBytes());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function needAppearances(): iterable
+    {
+        yield 'appearances up to date' => [''];
+        yield 'stale appearances' => ['/NeedAppearances true'];
     }
 
     /** @param array<string, string|bool> $fill */
