@@ -48,14 +48,30 @@ use DragonOfMercy\PhpPdf\Svg\SvgTextPath;
  */
 final class SubtreeRasterizer
 {
+    /** True while the subtree is walked to charge its cost, without drawing. */
+    private bool $measuring = false;
+
     /** @param list<Image> $embeddedImages indexed by SvgImage::$imageIndex */
-    public function __construct(private array $embeddedImages = []) {}
+    public function __construct(
+        private array $embeddedImages = [],
+        private FilterBudget $budget = new FilterBudget(),
+    ) {}
 
     public function rasterize(SvgNode $node, SvgMatrix $deviceMatrix, int $width, int $height): RasterBuffer
     {
         $buf = new RasterBuffer($width, $height);
         $this->draw($node, $deviceMatrix, $buf, 1.0);
         return $buf;
+    }
+
+    /**
+     * Charges what rasterize() would cost to the budget, without drawing.
+     */
+    public function charge(SvgNode $node, SvgMatrix $deviceMatrix, int $width, int $height): void
+    {
+        $this->measuring = true;
+        $this->draw($node, $deviceMatrix, new RasterBuffer($width, $height), 1.0);
+        $this->measuring = false;
     }
 
     private function draw(SvgNode $node, SvgMatrix $ctm, RasterBuffer $buf, float $opacity): void
@@ -99,6 +115,18 @@ final class SubtreeRasterizer
         }
     }
 
+    /**
+     * @param list<list<array{x: float, y: float}>> $rings
+     */
+    private function fill(RasterBuffer $buf, array $rings, FillRule $rule, SvgColor $color, float $alpha): void
+    {
+        if ($this->measuring) {
+            $this->budget->spend(PolygonFiller::cost($rings, $buf->width, $buf->height));
+            return;
+        }
+        PolygonFiller::fill($buf, $rings, $rule, $color->r, $color->g, $color->b, $alpha);
+    }
+
     private function drawShape(SvgShape $shape, SvgMatrix $ctm, RasterBuffer $buf, float $opacity): void
     {
         $tf = $shape->transform();
@@ -111,7 +139,7 @@ final class SubtreeRasterizer
         if ($fill instanceof SvgColor) {
             $rings = ShapeFlattener::toRings($shape, $shapeCtm);
             if ($rings !== []) {
-                PolygonFiller::fill($buf, $rings, $paint->fillRule, $fill->r, $fill->g, $fill->b, $fillAlpha);
+                $this->fill($buf, $rings, $paint->fillRule, $fill, $fillAlpha);
             }
         } elseif ($fill instanceof SvgGradient) {
             $this->drawGradientFill($shape, $fill, $shapeCtm, $paint->fillRule, $buf, $fillAlpha);
@@ -173,7 +201,7 @@ final class SubtreeRasterizer
                     ['x' => $p2['x'] - $nx, 'y' => $p2['y'] - $ny],
                     ['x' => $p1['x'] - $nx, 'y' => $p1['y'] - $ny],
                 ]];
-                PolygonFiller::fill($buf, $quad, FillRule::NONZERO, $color->r, $color->g, $color->b, $alpha);
+                $this->fill($buf, $quad, FillRule::NONZERO, $color, $alpha);
             }
         }
     }
@@ -217,6 +245,12 @@ final class SubtreeRasterizer
         // = coverage), then read it back to drive per-pixel gradient sampling.
         $rings = ShapeFlattener::toRings($shape, $shapeCtm);
         if ($rings === []) {
+            return;
+        }
+        if ($this->measuring) {
+            // The fill, the scan of the whole buffer, and the stop lookups.
+            $cost = PolygonFiller::cost($rings, $buf->width, $buf->height);
+            $this->budget->spend($cost + intdiv($buf->width * $buf->height, 16) + intdiv($cost * count($stops), 32));
             return;
         }
         $coverage = new RasterBuffer($buf->width, $buf->height);
@@ -351,14 +385,6 @@ final class SubtreeRasterizer
             return;
         }
         $image = $this->embeddedImages[$img->imageIndex];
-        $decoded = $this->decodeToRgba($image);
-        if ($decoded === null) {
-            return; // Unsupported format (e.g. JPEG without gd) or SVG-in-SVG: skip.
-        }
-        [$srcW, $srcH, $pixels] = $decoded;
-        if ($srcW < 1 || $srcH < 1) {
-            return;
-        }
 
         // Placement rect in the image's local user space (mirror renderImage).
         [$fx, $fy, $fw, $fh] = self::fittedRect(
@@ -396,6 +422,21 @@ final class SubtreeRasterizer
         $pxMax = min($buf->width - 1, (int) floor($maxX));
         $pyMax = min($buf->height - 1, (int) floor($maxY));
         if ($pxMin > $pxMax || $pyMin > $pyMax) {
+            return;
+        }
+
+        if ($this->measuring) {
+            // Decoding reads every source pixel, whatever the size it is drawn at.
+            $this->budget->spend($image->width * $image->height + ($pxMax - $pxMin + 1) * ($pyMax - $pyMin + 1));
+            return;
+        }
+
+        $decoded = $this->decodeToRgba($image);
+        if ($decoded === null) {
+            return; // Unsupported format (e.g. JPEG without gd) or SVG-in-SVG: skip.
+        }
+        [$srcW, $srcH, $pixels] = $decoded;
+        if ($srcW < 1 || $srcH < 1) {
             return;
         }
 

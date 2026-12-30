@@ -59,7 +59,7 @@ final class RendererFilterTest extends TestCase
             . '<filter id="f" x="0" y="0" width="1" height="1"/>'
             . '<rect width="1000" height="1" filter="url(#f)"/></svg>';
         $result = (new Renderer())->render(Parser::parse($svg));
-        self::assertSame(800, $result['embeddedFilters'][0]->widthPx);
+        self::assertSame(2000, $result['embeddedFilters'][0]->widthPx);
     }
 
     #[DataProvider('expensiveFilters')]
@@ -71,31 +71,74 @@ final class RendererFilterTest extends TestCase
         $meta = Parser::parse($svg);
 
         $this->expectException(PdfException::class);
-        $this->expectExceptionMessage('the limit is 6000000');
+        $this->expectExceptionMessage('the limit is 12000000; lower the resolution with Document::setSvgFilterResolution()');
         (new Renderer())->render($meta);
     }
 
     /** @return iterable<string, array{string, string}> */
     public static function expensiveFilters(): iterable
     {
-        yield 'many primitives' => [str_repeat('<feOffset/>', 9), 'width="1000" height="1000"'];
-        yield 'many merge inputs' => ['<feMerge>' . str_repeat('<feMergeNode/>', 9) . '</feMerge>', 'width="1000" height="1000"'];
-        // 1 px high regions: 800 px x 7501 passes.
-        yield 'many passes on a thin region' => [str_repeat('<feOffset/>', 7500), 'width="1000" height="1"'];
+        yield 'many primitives' => [str_repeat('<feOffset/>', 12), 'width="1000" height="1000"'];
+        yield 'many merge inputs' => ['<feMerge>' . str_repeat('<feMergeNode/>', 12) . '</feMerge>', 'width="1000" height="1000"'];
+        // 2000 x 2 px, but 10001 passes.
+        yield 'many passes on a thin region' => [str_repeat('<feOffset/>', 10000), 'width="1000" height="1"'];
     }
 
     public function testFilterBudgetIsCumulativePerRender(): void
     {
-        // The second region alone uses exactly the budget (800 x 750 px x 10 passes);
+        // The second region alone uses exactly the budget (2000 x 1500 px x 4 passes);
         // the 50 x 50 px of the first one push the total over it.
         $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">'
             . '<filter id="a" x="0" y="0" width="1" height="1"/>'
-            . '<filter id="b" x="0" y="0" width="1" height="1">' . str_repeat('<feOffset/>', 9) . '</filter>'
-            . '<rect width="12" height="12" filter="url(#a)"/>'
-            . '<rect width="1000" height="937.5" filter="url(#b)"/></svg>';
+            . '<filter id="b" x="0" y="0" width="1" height="1">' . str_repeat('<feOffset/>', 3) . '</filter>'
+            . '<rect width="12" height="12" fill="none" filter="url(#a)"/>'
+            . '<rect width="1000" height="750" fill="none" filter="url(#b)"/></svg>';
 
         $this->expectException(PdfException::class);
-        $this->expectExceptionMessage('SVG filters need 6002500 pixel operations');
+        $this->expectExceptionMessage('SVG filters are too heavy to rasterize: 12002500 pixel operations');
         (new Renderer())->render(Parser::parse($svg));
+    }
+
+    /**
+     * Everything is charged before anything is drawn, so these throw at once.
+     */
+    #[DataProvider('expensiveFilteredContent')]
+    public function testDrawingWorkInsideAFilterBeyondTheBudgetThrows(string $defs, string $content): void
+    {
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">'
+            . '<filter id="f" filterUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000"/>'
+            . '<defs>' . $defs . '</defs><g filter="url(#f)">' . $content . '</g></svg>';
+        $meta = Parser::parse($svg);
+
+        $start = hrtime(true);
+        try {
+            (new Renderer())->render($meta);
+            self::fail('Expected a PdfException');
+        } catch (PdfException $e) {
+            self::assertStringContainsString('SVG filters are too heavy', $e->getMessage());
+        }
+        self::assertLessThan(1.0, (hrtime(true) - $start) / 1e9);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function expensiveFilteredContent(): iterable
+    {
+        $uses = '<g id="g0"><rect width="1000" height="1000"/></g>';
+        for ($i = 1; $i <= 3; $i++) {
+            $uses .= '<g id="g' . $i . '">' . str_repeat('<use href="#g' . ($i - 1) . '"/>', 10) . '</g>';
+        }
+        yield 'nested use' => [$uses, '<use href="#g3"/>'];
+
+        $zigzag = 'M0 0' . str_repeat('L500 1000L1000 0', 30);
+        yield 'many filtered elements' => ['', str_repeat('<rect width="240" height="240" filter="url(#f)"/>', 50)];
+
+        yield 'path with many edges' => ['', '<path d="' . $zigzag . '"/>'];
+        yield 'stroke with many edges' => ['', '<path fill="none" stroke="red" d="' . $zigzag . '"/>'];
+
+        $gradient = '<linearGradient id="g"><stop stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient>';
+        yield 'gradient fills' => [$gradient, str_repeat('<rect width="1000" height="1000" fill="url(#g)"/>', 20)];
+
+        $png = base64_encode((string) file_get_contents(__DIR__ . '/../../Golden/assets/png-opaque-rgb-24x12.png'));
+        yield 'images' => ['', str_repeat('<image width="1000" height="1000" preserveAspectRatio="none" href="data:image/png;base64,' . $png . '"/>', 20)];
     }
 }

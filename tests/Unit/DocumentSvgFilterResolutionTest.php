@@ -48,7 +48,7 @@ final class DocumentSvgFilterResolutionTest extends TestCase
     public function testLowerResolutionKeepsHeavyFiltersWithinTheLimit(): void
     {
         $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><filter id="f">'
-            . str_repeat('<feOffset/>', 9) . '</filter><rect width="1000" height="1000" filter="url(#f)"/></svg>';
+            . str_repeat('<feOffset/>', 12) . '</filter><rect width="1000" height="1000" filter="url(#f)"/></svg>';
         $doc = (new Document())->setSvgFilterResolution(2);
         $doc->addPage()->image(Image::fromBytes($svg), 10, 10, 80, 80);
         self::assertStringContainsString('/SMask', $doc->output());
