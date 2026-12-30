@@ -44,7 +44,8 @@ final class CheckboxAppearance
         ];
     }
 
-    private static function colorOp(Color $c): string
+    /** The "r g b" operands of the text color; shared with {@see RadioAppearance}. */
+    public static function colorOp(Color $c): string
     {
         $components = $c->rgbComponents();
         return sprintf(

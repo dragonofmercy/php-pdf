@@ -6,7 +6,6 @@ namespace DragonOfMercy\PhpPdf\Form;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Form\Action\FieldActions;
-use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 
 /**
  * Multi-line list AcroForm field, single or multi-select. `$options` follows
@@ -41,13 +40,7 @@ final readonly class Listbox implements FormField
         public ?FieldActions $actions = null,
         public string|array|null $defaultValue = null,
     ) {
-        if ($width <= 0 || $height <= 0) {
-            throw new PdfException(sprintf(
-                'Field width and height must be positive, got w=%s h=%s',
-                PdfNumber::forMessage($width),
-                PdfNumber::forMessage($height),
-            ));
-        }
+        FieldSize::assertPositive($width, $height);
         if ($name === '') {
             throw new PdfException('Field name cannot be empty');
         }

@@ -6,7 +6,6 @@ namespace DragonOfMercy\PhpPdf\Form;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Form\Action\FieldActions;
-use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 
 /**
  * Unsigned signature form field (/FT /Sig). A placeholder the user signs later
@@ -31,12 +30,8 @@ final readonly class SignatureField implements FormField
         if ($name === '') {
             throw new PdfException('Field name cannot be empty');
         }
-        if ($visible && ($width <= 0 || $height <= 0)) {
-            throw new PdfException(sprintf(
-                'Field width and height must be positive, got w=%s h=%s',
-                PdfNumber::forMessage($width),
-                PdfNumber::forMessage($height),
-            ));
+        if ($visible) {
+            FieldSize::assertPositive($width, $height);
         }
     }
 

@@ -6,7 +6,6 @@ namespace DragonOfMercy\PhpPdf\Form;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Form\Action\FieldActions;
-use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 
 /**
  * Combobox (dropdown) AcroForm field. `$options` accepts two shapes:
@@ -40,13 +39,7 @@ final readonly class Combobox implements FormField
         public ?FieldActions $actions = null,
         public ?string $defaultValue = null,
     ) {
-        if ($width <= 0 || $height <= 0) {
-            throw new PdfException(sprintf(
-                'Field width and height must be positive, got w=%s h=%s',
-                PdfNumber::forMessage($width),
-                PdfNumber::forMessage($height),
-            ));
-        }
+        FieldSize::assertPositive($width, $height);
         if ($name === '') {
             throw new PdfException('Field name cannot be empty');
         }

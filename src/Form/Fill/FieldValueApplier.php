@@ -87,7 +87,7 @@ final class FieldValueApplier
         }
 
         $onStates = $this->onStates($rf);
-        $onState = array_find($onStates, static fn (?string $state): bool => $state !== null);
+        $onState = self::firstOnState($onStates);
         if ($onState === null) {
             throw new PdfException(
                 "Field '{$rf->name}': no checkbox widget has a non-Off key in /AP /N; cannot determine on-state",
@@ -118,6 +118,12 @@ final class FieldValueApplier
         return $onStates;
     }
 
+    /** @param array<int, ?string> $onStates */
+    public static function firstOnState(array $onStates): ?string
+    {
+        return array_find($onStates, static fn (?string $state): bool => $state !== null);
+    }
+
     /**
      * @param string|bool|array<mixed> $value
      */
@@ -130,19 +136,8 @@ final class FieldValueApplier
             );
         }
 
-        // Build a map: kid object number -> on-state name (the non-Off /AP /N key).
-        /** @var array<int, string> $kidOnState */
-        $kidOnState = [];
-        foreach ($rf->widgetObjectNumbers as $kidNum) {
-            $kidResolved = $this->reader->resolve($this->reader->object($kidNum));
-            if (!$kidResolved instanceof Dictionary) {
-                continue;
-            }
-            $onState = $this->onStateName($kidResolved);
-            if ($onState !== null) {
-                $kidOnState[$kidNum] = $onState;
-            }
-        }
+        // Kid object number -> on-state name (the non-Off /AP /N key).
+        $kidOnState = array_filter($this->onStates($rf), static fn (?string $state): bool => $state !== null);
 
         // Validate that the chosen value matches one of the kids' on-states.
         $allOnStates = array_values($kidOnState);
@@ -192,20 +187,10 @@ final class FieldValueApplier
      */
     public function onStateName(Dictionary $widgetDict): ?string
     {
-        $apRaw = $widgetDict->get(Name::of('AP'));
-        if ($apRaw === null) {
-            return null;
-        }
-        $ap = $this->reader->resolve($apRaw);
-        if (!$ap instanceof Dictionary) {
-            return null;
-        }
-        $nRaw = $ap->get(Name::of('N'));
-        if ($nRaw === null) {
-            return null;
-        }
-        $n = $this->reader->resolve($nRaw);
-        if (!$n instanceof Dictionary) {
+        $resolve = $this->reader->resolve(...);
+        $ap = DictReader::dictionary($widgetDict, 'AP', $resolve);
+        $n = $ap !== null ? DictReader::dictionary($ap, 'N', $resolve) : null;
+        if ($n === null) {
             return null;
         }
         foreach ($n->entries() as [$key, $_value]) {
@@ -227,12 +212,8 @@ final class FieldValueApplier
      */
     private function parseOptMap(ResolvedField $rf): array
     {
-        $optRaw = $rf->dict->get(Name::of('Opt'));
-        if ($optRaw === null) {
-            return ['exportToDisplay' => [], 'exportToIndex' => []];
-        }
-        $opt = $this->reader->resolve($optRaw);
-        if (!$opt instanceof PdfArray) {
+        $opt = DictReader::array($rf->dict, 'Opt', $this->reader->resolve(...));
+        if ($opt === null) {
             return ['exportToDisplay' => [], 'exportToIndex' => []];
         }
         $exportToDisplay = [];
@@ -556,13 +537,7 @@ final class FieldValueApplier
     private function resolvedAcroForm(): ?Dictionary
     {
         if ($this->cachedAcroForm === false) {
-            $acroFormRaw = $this->reader->catalog()->get(Name::of('AcroForm'));
-            if ($acroFormRaw === null) {
-                $this->cachedAcroForm = null;
-            } else {
-                $resolved = $this->reader->resolve($acroFormRaw);
-                $this->cachedAcroForm = $resolved instanceof Dictionary ? $resolved : null;
-            }
+            $this->cachedAcroForm = DictReader::dictionary($this->reader->catalog(), 'AcroForm', $this->reader->resolve(...));
         }
         return $this->cachedAcroForm;
     }

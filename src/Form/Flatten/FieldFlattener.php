@@ -36,6 +36,9 @@ final class FieldFlattener
     /** Annotation /F bits that keep a widget off the screen: Hidden (2) and NoView (32). */
     private const int INVISIBLE_FLAGS = 2 | 32;
 
+    /** @var array<int, ?string> checkedState() by field object number, as it reads every widget of the field */
+    private array $checkedStates = [];
+
     public function __construct(
         private readonly PdfReader $reader,
         private readonly FieldValueApplier $applier,
@@ -46,7 +49,7 @@ final class FieldFlattener
      * @param callable(): int $allocate
      * @param array<int, IndirectObject> $latest objects already re-emitted in this revision, by object number
      */
-    public function flatten(array $targets, callable $allocate, array $latest = []): FlattenResult
+    public function flatten(array $targets, callable $allocate, array $latest): FlattenResult
     {
         /** @var list<int> $removedFieldObjectNumbers */
         $removedFieldObjectNumbers = [];
@@ -103,8 +106,8 @@ final class FieldFlattener
         if ($target->field->type !== FormFieldType::Checkbox && $target->field->type !== FormFieldType::Radio) {
             return false;
         }
-        $ap = $this->resolveEntry($widget, 'AP');
-        $n = $ap instanceof Dictionary ? $this->resolveEntry($ap, 'N') : null;
+        $ap = DictReader::dictionary($widget, 'AP', $this->reader->resolve(...));
+        $n = $ap !== null ? $this->resolveEntry($ap, 'N') : null;
         $selected = $target->value !== null && $target->value !== false;
         if (!$n instanceof Dictionary) {
             return !$selected && !$n instanceof ReadStream;
@@ -178,8 +181,8 @@ final class FieldFlattener
      */
     private function existingAppearanceRef(Dictionary $widget, FlattenTarget $target): ?int
     {
-        $ap = $this->resolveEntry($widget, 'AP');
-        if (!$ap instanceof Dictionary) {
+        $ap = DictReader::dictionary($widget, 'AP', $this->reader->resolve(...));
+        if ($ap === null) {
             return null;
         }
         $n = $this->resolveEntry($ap, 'N');
@@ -224,12 +227,16 @@ final class FieldFlattener
      */
     private function checkedState(FlattenTarget $target): ?string
     {
+        $number = $target->field->objectNumber;
+        if (array_key_exists($number, $this->checkedStates)) {
+            return $this->checkedStates[$number];
+        }
         $onStates = $this->applier->onStates($target->field);
         $stored = $target->filled ? null : DictReader::name($target->field->dict, 'V', $this->reader->resolve(...));
 
-        return $stored !== null && in_array($stored, $onStates, true)
+        return $this->checkedStates[$number] = $stored !== null && in_array($stored, $onStates, true)
             ? $stored
-            : array_find($onStates, static fn (?string $state): bool => $state !== null);
+            : FieldValueApplier::firstOnState($onStates);
     }
 
     /**
@@ -287,8 +294,8 @@ final class FieldFlattener
             $readPage = $this->reader->page($i);
             // Page operations may have rewritten this page already: build on that version.
             $pageDict = ($latest[$readPage->objectNumber ?? 0] ?? null)?->dictionaryPayload() ?? $readPage->dict;
-            $annots = $this->resolveEntry($pageDict, 'Annots');
-            if (!$annots instanceof PdfArray) {
+            $annots = DictReader::array($pageDict, 'Annots', $this->reader->resolve(...));
+            if ($annots === null) {
                 continue;
             }
 
@@ -350,8 +357,7 @@ final class FieldFlattener
 
         // Register each burn under a fresh /XObject name, build the burn content.
         $resources ??= Dictionary::empty();
-        $xobjects = $this->resolveEntry($resources, 'XObject');
-        $xobjects = $xobjects instanceof Dictionary ? $xobjects : Dictionary::empty();
+        $xobjects = DictReader::dictionary($resources, 'XObject', $this->reader->resolve(...)) ?? Dictionary::empty();
         $existingNames = [];
         foreach ($xobjects->entries() as [$key, $_v]) {
             $existingNames[$key->value()] = true;

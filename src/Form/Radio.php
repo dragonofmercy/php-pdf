@@ -6,7 +6,6 @@ namespace DragonOfMercy\PhpPdf\Form;
 
 use DragonOfMercy\PhpPdf\Exception\PdfException;
 use DragonOfMercy\PhpPdf\Form\Action\FieldActions;
-use DragonOfMercy\PhpPdf\Writer\Object\PdfNumber;
 
 /**
  * Single radio button widget. Multiple `Radio` instances sharing the same
@@ -31,13 +30,7 @@ final readonly class Radio implements FormField
         public ?FieldAppearance $appearance = null,
         public ?FieldActions $actions = null,
     ) {
-        if ($width <= 0 || $height <= 0) {
-            throw new PdfException(sprintf(
-                'Field width and height must be positive, got w=%s h=%s',
-                PdfNumber::forMessage($width),
-                PdfNumber::forMessage($height),
-            ));
-        }
+        FieldSize::assertPositive($width, $height);
         if ($group === '' || $value === '') {
             throw new PdfException('Radio group and value cannot be empty');
         }

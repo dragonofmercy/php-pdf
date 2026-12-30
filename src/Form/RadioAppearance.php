@@ -30,7 +30,7 @@ final class RadioAppearance
         $r = min($widthPt, $heightPt) / 2.0 * 0.5;
         $k = $r * self::K;
 
-        $colorOp = self::colorOp($textColor);
+        $colorOp = CheckboxAppearance::colorOp($textColor);
         $onContent = sprintf(
             "q\n%s rg\n%s %s m\n%s %s %s %s %s %s c\n%s %s %s %s %s %s c\n%s %s %s %s %s %s c\n%s %s %s %s %s %s c\n f\nQ\n",
             $colorOp,
@@ -54,11 +54,5 @@ final class RadioAppearance
             'offContent' => '',
             'bbox' => [0.0, 0.0, $widthPt, $heightPt],
         ];
-    }
-
-    private static function colorOp(Color $c): string
-    {
-        $components = $c->rgbComponents();
-        return sprintf('%s %s %s', Format::num($components[0]), Format::num($components[1]), Format::num($components[2]));
     }
 }

@@ -49,7 +49,7 @@ final class FieldFlattenerTest extends TestCase
         $allocate = function () use (&$next): int { return $next++; };
 
         $flattener = new FieldFlattener($reader, $applier);
-        $result = $flattener->flatten([$target], $allocate);
+        $result = $flattener->flatten([$target], $allocate, []);
 
         // The field object is reported for removal from /AcroForm /Fields.
         self::assertSame([$field->objectNumber], $result->removedFieldObjectNumbers);
@@ -90,7 +90,7 @@ final class FieldFlattenerTest extends TestCase
         $next = $reader->maxObjectNumber() + 1;
         $allocate = function () use (&$next): int { return $next++; };
         $result = (new FieldFlattener($reader, new FieldValueApplier($reader, new MetricsRegistry())))
-            ->flatten([new FlattenTarget($field, true, false)], $allocate);
+            ->flatten([new FlattenTarget($field, true, false)], $allocate, []);
 
         $pageObj = self::findPage($result->objects);
         self::assertNotNull($pageObj);
