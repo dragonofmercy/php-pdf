@@ -20,6 +20,8 @@ final readonly class XrefReader
 {
     private const int STARTXREF_SEARCH_WINDOW = 2048;
     private const int XREF_RECOVERY_WINDOW = 512;
+    /** Largest /Size or object number accepted, well past any real file and safe to add to. */
+    private const int MAX_OBJECTS = 0x7FFFFFFF;
 
     public function __construct(
         private string $bytes,
@@ -156,14 +158,24 @@ final readonly class XrefReader
         if ($widths === null || count($widths) < 3) {
             throw new PdfParseException("xref stream at offset {$offset} has a missing or malformed /W entry");
         }
+        foreach ([$widths[0], $widths[1], $widths[2]] as $width) {
+            if ($width < 0 || $width > 8) {
+                throw new PdfParseException("xref stream at offset {$offset} has a /W field width of {$width}, expected 0 to 8 bytes");
+            }
+        }
         $size = DictReader::int($dict, 'Size');
         if ($size === null) {
             throw new PdfParseException("xref stream at offset {$offset} has no /Size entry");
+        }
+        if ($size < 0 || $size > self::MAX_OBJECTS) {
+            throw new PdfParseException("xref stream at offset {$offset} has an out of range /Size of {$size}");
         }
         $index = DictReader::intList($dict, 'Index') ?? [0, $size];
         if (count($index) % 2 !== 0) {
             throw new PdfParseException("xref stream at offset {$offset} has an odd /Index entry");
         }
+        // tolerate an understated /Size, but not object numbers unrelated to the file
+        $objectLimit = max($size, strlen($this->bytes));
 
         $data = (new StreamDecoder())->decode($payload, static fn (PdfObject $o): PdfObject => $o);
         $rowLength = $widths[0] + $widths[1] + $widths[2];
@@ -178,6 +190,9 @@ final readonly class XrefReader
         for ($pair = 0; $pair < $indexCount; $pair += 2) {
             $start = $index[$pair];
             $count = $index[$pair + 1];
+            if ($start < 0 || $count < 0 || $start > $objectLimit - $count) {
+                throw new PdfParseException("xref stream at offset {$offset} has an out of range /Index pair [{$start} {$count}]");
+            }
             for ($i = 0; $i < $count; $i++) {
                 if ($position + $rowLength > $available) {
                     throw new PdfParseException(sprintf(
@@ -208,9 +223,6 @@ final readonly class XrefReader
 
     private function bigEndian(string $data, int $offset, int $width): int
     {
-        if ($width > 8) {
-            throw new PdfParseException("xref stream field width {$width} exceeds 8 bytes");
-        }
         $value = 0;
         for ($i = 0; $i < $width; $i++) {
             $value = ($value << 8) | ord($data[$offset + $i]);
@@ -236,6 +248,10 @@ final readonly class XrefReader
                 throw new PdfParseException("Expected a subsection count at offset {$countToken->offset}, got '{$countToken->lexeme}'");
             }
             $count = $countToken->toInt();
+            // /Size comes after the table, so only the fixed bound applies here
+            if ($start < 0 || $count < 0 || $start > self::MAX_OBJECTS - $count) {
+                throw new PdfParseException("Out of range xref subsection {$start} {$count} at offset {$token->offset}");
+            }
             for ($i = 0; $i < $count; $i++) {
                 $field1 = $lexer->next();
                 $field2 = $lexer->next();

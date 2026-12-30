@@ -26,6 +26,9 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
  */
 final readonly class ObjectParser
 {
+    /** Far above any real file; unbounded recursion would exhaust the memory. */
+    private const int MAX_NESTING_DEPTH = 500;
+
     /**
      * @param ?\Closure(PdfReference): PdfObject $lengthResolver resolves an
      *        indirect /Length while reading a stream payload; when null or
@@ -38,7 +41,7 @@ final readonly class ObjectParser
 
     public function parseObject(): PdfObject
     {
-        return $this->parseFromToken($this->lexer->next());
+        return $this->parseFromToken($this->lexer->next(), 0);
     }
 
     /** Parses "N G obj <payload> endobj" starting exactly at $offset. */
@@ -67,7 +70,8 @@ final readonly class ObjectParser
         return $token;
     }
 
-    private function parseFromToken(Token $token): PdfObject
+    /** @param int $depth number of arrays and dictionaries around the object */
+    private function parseFromToken(Token $token, int $depth): PdfObject
     {
         switch ($token->type) {
             case TokenType::Integer:
@@ -81,9 +85,9 @@ final readonly class ObjectParser
             case TokenType::HexString:
                 return HexString::of($token->lexeme);
             case TokenType::ArrayOpen:
-                return $this->parseArray();
+                return $this->parseArray($token, $depth + 1);
             case TokenType::DictOpen:
-                return $this->parseDictionaryThenMaybeStream();
+                return $this->parseDictionaryThenMaybeStream($token, $depth + 1);
             case TokenType::Keyword:
                 return match ($token->lexeme) {
                     'true' => PdfBoolean::true(),
@@ -110,8 +114,16 @@ final readonly class ObjectParser
         return PdfNumber::ofInt($first->toInt());
     }
 
-    private function parseArray(): PdfArray
+    private function assertDepth(Token $open, int $depth): void
     {
+        if ($depth > self::MAX_NESTING_DEPTH) {
+            throw new PdfParseException('Objects are nested deeper than ' . self::MAX_NESTING_DEPTH . " levels at offset {$open->offset}");
+        }
+    }
+
+    private function parseArray(Token $open, int $depth): PdfArray
+    {
+        $this->assertDepth($open, $depth);
         $elements = [];
         while (true) {
             $token = $this->lexer->next();
@@ -121,12 +133,13 @@ final readonly class ObjectParser
             if ($token->type === TokenType::EndOfInput) {
                 throw new PdfParseException("Unterminated array at offset {$token->offset}");
             }
-            $elements[] = $this->parseFromToken($token);
+            $elements[] = $this->parseFromToken($token, $depth);
         }
     }
 
-    private function parseDictionaryThenMaybeStream(): PdfObject
+    private function parseDictionaryThenMaybeStream(Token $open, int $depth): PdfObject
     {
+        $this->assertDepth($open, $depth);
         $entries = [];
         while (true) {
             $token = $this->lexer->next();
@@ -136,7 +149,7 @@ final readonly class ObjectParser
             if ($token->type !== TokenType::Name) {
                 throw new PdfParseException("Expected a name as dictionary key at offset {$token->offset}, got '{$token->lexeme}'");
             }
-            $entries[] = [Name::of($token->lexeme), $this->parseObject()];
+            $entries[] = [Name::of($token->lexeme), $this->parseFromToken($this->lexer->next(), $depth)];
         }
         $dict = Dictionary::fromEntries($entries);
         if (!$this->lexer->peek()->isKeyword('stream')) {

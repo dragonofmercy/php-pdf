@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `addDocumentScript()` no longer fails on a numeric name such as `'10'`.
 - Bookmarks combined with attachments, PDF/A, `enablePdfUA()` or `enableTagging()` produced a damaged PDF that failed PDF/A and PDF/UA validation. The file is now valid.
 - `sign()` no longer throws "Multiple /Contents placeholders found" on a PDF/UA document that contains links, or when a text in the document looks like a signature.
-- Some damaged or malicious PDFs (bad object positions, bad compression settings, streams that expand enormously) could hang the reader, exhaust the memory or raise PHP errors. They now throw a `PdfParseException`, including when a compressed stream is too large for the PHP `memory_limit`. Dictionaries with thousands of keys are also read much faster.
+- Some damaged or malicious PDFs (bad object positions or numbers, extremely nested objects, bad compression settings, streams that expand enormously) could hang the reader, exhaust the memory or raise PHP errors. They now throw a `PdfParseException`, including when a compressed stream is too large for the PHP `memory_limit`. Dictionaries with thousands of keys are also read much faster.
 
 ## [1.15.0] - 2026-12-29
 

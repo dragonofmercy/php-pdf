@@ -23,6 +23,7 @@ final readonly class Ascii85Decoder
             $data = substr($data, 0, $end);
         }
         $out = '';
+        $maxLength = OutputLimit::bytes(3); // appending can briefly hold two copies
         $group = [];
         $length = strlen($data);
         for ($i = 0; $i < $length; $i++) {
@@ -31,7 +32,10 @@ final readonly class Ascii85Decoder
                 continue;
             }
             if ($byte === 'z' && $group === []) {
-                $out .= "\x00\x00\x00\x00";
+                $out .= "\x00\x00\x00\x00"; // the only case where the output outgrows the input
+                if (strlen($out) > $maxLength) {
+                    throw new PdfParseException("ASCII85Decode output expands past {$maxLength} bytes");
+                }
                 continue;
             }
             $code = ord($byte) - 33;

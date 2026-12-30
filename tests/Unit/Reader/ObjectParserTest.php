@@ -18,6 +18,7 @@ use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfString;
 use DragonOfMercy\PhpPdf\Reader\ReadStream;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ObjectParserTest extends TestCase
@@ -122,5 +123,26 @@ final class ObjectParserTest extends TestCase
         $stream = self::parse("<< /Length 9223372036854775807 >>\nstream\nabc\nendstream");
         self::assertInstanceOf(ReadStream::class, $stream);
         self::assertSame('abc', $stream->rawData());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function tooDeeplyNestedObjects(): iterable
+    {
+        yield 'arrays' => [str_repeat('[', 501) . str_repeat(']', 501)];
+        yield 'dictionaries' => [str_repeat('<< /A ', 501) . '1' . str_repeat(' >>', 501)];
+        yield 'mixed' => [str_repeat('[ << /A ', 251) . '1' . str_repeat(' >> ]', 251)];
+    }
+
+    #[DataProvider('tooDeeplyNestedObjects')]
+    public function testTooDeeplyNestedObjectThrows(string $source): void
+    {
+        $this->expectException(PdfParseException::class);
+        $this->expectExceptionMessage('nested deeper than 500');
+        self::parse($source);
+    }
+
+    public function testNestingUpToTheLimitIsAccepted(): void
+    {
+        self::assertInstanceOf(PdfArray::class, self::parse(str_repeat('[', 500) . str_repeat(']', 500)));
     }
 }

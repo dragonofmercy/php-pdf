@@ -16,6 +16,7 @@ final readonly class RunLengthDecoder
     public static function decode(string $data): string
     {
         $out = '';
+        $maxLength = OutputLimit::bytes(3); // appending can briefly hold two copies
         $pos = 0;
         $length = strlen($data);
         while ($pos < $length) {
@@ -37,6 +38,9 @@ final readonly class RunLengthDecoder
                 throw new PdfParseException("RunLengthDecode repeat run truncated at offset {$pos}");
             }
             $out .= str_repeat($data[$pos], 257 - $control);
+            if (strlen($out) > $maxLength) {
+                throw new PdfParseException("RunLengthDecode output expands past {$maxLength} bytes");
+            }
             $pos++;
         }
         return $out; // missing EOD tolerated

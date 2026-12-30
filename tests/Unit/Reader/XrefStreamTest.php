@@ -9,6 +9,7 @@ use DragonOfMercy\PhpPdf\Reader\XrefEntryKind;
 use DragonOfMercy\PhpPdf\Reader\XrefReader;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class XrefStreamTest extends TestCase
@@ -127,5 +128,28 @@ final class XrefStreamTest extends TestCase
         $this->expectException(PdfParseException::class);
         $this->expectExceptionMessage('/W');
         (new XrefReader($body, 0))->read();
+    }
+
+    /** @return iterable<string, array{string, int, string, string}> */
+    public static function outOfRangeValues(): iterable
+    {
+        yield 'huge /Index start' => ['[1 2 1]', 3, '/Index [9223372036854775807 2]', '/Index'];
+        yield 'start + count past the bound' => ['[1 2 1]', 3, '/Index [9223372036854775806 2]', '/Index'];
+        yield 'start past /Size and the file size' => ['[1 2 1]', 3, '/Index [1000000 2]', '/Index'];
+        yield 'negative /Index start' => ['[1 2 1]', 3, '/Index [-1 2]', '/Index'];
+        yield 'negative /Index count' => ['[1 2 1]', 3, '/Index [0 -2]', '/Index'];
+        yield 'negative /Size' => ['[1 2 1]', -1, '', '/Size'];
+        yield 'huge /Size' => ['[1 2 1]', PHP_INT_MAX, '/Index [9223372036854775800 2]', '/Size'];
+        yield 'negative /W' => ['[1 -5 8]', 3, '', '/W'];
+        yield 'huge /W' => ['[1 9223372036854775807 1]', 3, '', '/W'];
+    }
+
+    #[DataProvider('outOfRangeValues')]
+    public function testOutOfRangeValuesThrow(string $w, int $size, string $extraDictEntries, string $message): void
+    {
+        $pdf = self::pdfWithXrefStream(["\x01\x00\x10\x00", "\x01\x00\x20\x00"], $w, $size, $extraDictEntries);
+        $this->expectException(PdfParseException::class);
+        $this->expectExceptionMessage($message);
+        (new XrefReader($pdf, 0))->read();
     }
 }

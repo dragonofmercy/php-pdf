@@ -13,6 +13,7 @@ use DragonOfMercy\PhpPdf\Reader\Lexer;
 use DragonOfMercy\PhpPdf\Reader\ObjectParser;
 use DragonOfMercy\PhpPdf\Reader\ReadStream;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfObject;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class StreamDecoderTest extends TestCase
@@ -105,5 +106,27 @@ final class StreamDecoderTest extends TestCase
         $this->expectException(PdfParseException::class);
         $this->expectExceptionMessage('DCTDecode');
         (new StreamDecoder())->decode(self::streamFromPdf($pdf), self::identityResolve());
+    }
+
+    /** @return iterable<string, array{\Closure(string): string, string}> */
+    public static function expandingStreams(): iterable
+    {
+        yield 'RunLength' => [RunLengthDecoder::decode(...), str_repeat("\x81a", 1 << 17)]; // 16 MB
+        yield 'ASCII85' => [Ascii85Decoder::decode(...), str_repeat('z', 1 << 22)]; // 16 MB
+    }
+
+    /** @param \Closure(string): string $decode */
+    #[DataProvider('expandingStreams')]
+    public function testStreamExpandingPastAvailableMemoryThrows(\Closure $decode, string $data): void
+    {
+        $limit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage(true) + (12 << 20)));
+        try {
+            $this->expectException(PdfParseException::class);
+            $this->expectExceptionMessage('expands past');
+            $decode($data);
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
     }
 }

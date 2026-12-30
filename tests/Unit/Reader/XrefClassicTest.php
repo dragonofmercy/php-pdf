@@ -9,6 +9,7 @@ use DragonOfMercy\PhpPdf\Reader\XrefEntryKind;
 use DragonOfMercy\PhpPdf\Reader\XrefReader;
 use DragonOfMercy\PhpPdf\Writer\Object\Name;
 use DragonOfMercy\PhpPdf\Writer\Object\PdfReference;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class XrefClassicTest extends TestCase
@@ -102,5 +103,23 @@ final class XrefClassicTest extends TestCase
         $pdf = substr($pdf, 0, $at) . "JUNK\n" . substr($pdf, $at);
         $data = (new XrefReader($pdf, 0))->read();
         self::assertSame(XrefEntryKind::InFile, $data->entries[1]->kind);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function outOfRangeSubsections(): iterable
+    {
+        yield 'huge start' => ['9223372036854775807 2'];
+        yield 'negative start' => ['-1 2'];
+        yield 'negative count' => ['0 -2'];
+    }
+
+    #[DataProvider('outOfRangeSubsections')]
+    public function testOutOfRangeSubsectionThrows(string $subsection): void
+    {
+        $row = "0000000009 00000 n \n";
+        $pdf = "%PDF-1.4\nxref\n{$subsection}\n{$row}{$row}trailer\n<< /Size 3 /Root 1 0 R >>\nstartxref\n9\n%%EOF\n";
+        $this->expectException(PdfParseException::class);
+        $this->expectExceptionMessage('subsection');
+        (new XrefReader($pdf, 0))->read();
     }
 }
