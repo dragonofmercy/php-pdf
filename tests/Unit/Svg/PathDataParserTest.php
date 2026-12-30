@@ -270,6 +270,11 @@ final class PathDataParserTest extends TestCase
         yield 'both flags glued' => ['M0 0a5 5 0 1010 0', 'M 0 0 a 5 5 0 1 0 10 0'];
         yield 'negative end point' => ['M0 0A5 5 0 11-3-4', 'M 0 0 A 5 5 0 1 1 -3 -4'];
         yield 'implicit second arc' => ['M0 0a1 1 0 012 2 1 1 0 102 2', 'M 0 0 a 1 1 0 0 1 2 2 a 1 1 0 1 0 2 2'];
+        // Read as plain numbers, these four arcs would pass for three (21 numbers).
+        yield 'flags hiding a whole arc' => [
+            'M0 0a1 1 0 012 2 1 1 0 012 2 1 1 0 012 2 1 1 0 01-2 2',
+            'M 0 0 a 1 1 0 0 1 2 2 a 1 1 0 0 1 2 2 a 1 1 0 0 1 2 2 a 1 1 0 0 1 -2 2',
+        ];
         yield 'number after another command' => ['M0 0a1 1 0 012 2l1 1 0 10', 'M 0 0 a 1 1 0 0 1 2 2 l 1 1 l 0 10'];
     }
 
@@ -290,5 +295,20 @@ final class PathDataParserTest extends TestCase
         yield 'trailing dots' => ['1. 0.', '1 0'];
         yield 'two digits' => ['01 00', '1 0'];
         yield 'exponent' => ['1e-3 1', '1 1'];
+    }
+
+    #[DataProvider('numbersAfterClosePath')]
+    public function testNumberAfterClosePathThrows(string $path, string $message): void
+    {
+        $this->expectException(PdfException::class);
+        $this->expectExceptionMessage($message);
+        PathDataParser::parse($path);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function numbersAfterClosePath(): iterable
+    {
+        yield 'glued' => ['M0 0Z5', 'Unexpected number 5 after path command Z'];
+        yield 'relative, then a valid command' => ['M0 0L5 5z -1.5 2L3 3', 'Unexpected number -1.5 after path command z'];
     }
 }

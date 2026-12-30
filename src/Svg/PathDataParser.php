@@ -21,13 +21,17 @@ use DragonOfMercy\PhpPdf\Svg\PathCommand\QuadraticBezier;
  *
  * The tokenizer treats whitespace and commas as separators between numbers,
  * but lets `-` and `+` act as implicit boundaries (so "10-5" is two tokens).
- * When an arc command does not have a multiple of 7 numbers that way, its flags
- * are read as one character each, so "a1 1 0 01.5.5" is a complete arc.
+ * Arc flags are one character each, so "a1 1 0 01.5.5" is a complete arc. An arc
+ * command that is not valid that way is read as plain numbers, to accept flags
+ * written as "1.0" or "01".
  */
 final class PathDataParser
 {
-    /** Allows leading separators so that consecutive matches walk a run of numbers. */
-    private const string NUMBER_RX = '/[ \t\n\r,]*+[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?/A';
+    /** A number and the separators before it; atomic, so a match never splits a number. */
+    private const string NUMBER = '[ \t\n\r,]*+((?>[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?))';
+    private const string FLAG = '[ \t\n\r,]*+([01])';
+    private const string NUMBER_RX = '/' . self::NUMBER . '/A';
+    private const string ARC_RX = '/' . self::NUMBER . self::NUMBER . self::NUMBER . self::FLAG . self::FLAG . self::NUMBER . self::NUMBER . '/A';
     private const string COMMAND_RX = '/[MmLlHhVvCcSsQqTtAaZz]/A';
 
     /**
@@ -68,6 +72,8 @@ final class PathDataParser
             } elseif ($lastCmd === '') {
                 // Should not happen since we already validated first token is M/m.
                 throw new PdfException('Unexpected number before any command');
+            } elseif ($lastCmd === 'Z' || $lastCmd === 'z') {
+                throw new PdfException('Unexpected number ' . $token . ' after path command ' . $lastCmd);
             } else {
                 // Implicit re-issue: continue with last command (M/m -> L/l).
                 $cmd = match ($lastCmd) {
@@ -234,8 +240,6 @@ final class PathDataParser
         $tokens = [];
         $len = strlen($d);
         $i = 0;
-        // Position in the 7 arguments of an arc with glued flags, null elsewhere.
-        $arcArg = null;
         while ($i < $len) {
             $ch = $d[$i];
             if ($ch === ' ' || $ch === "\t" || $ch === "\n" || $ch === "\r" || $ch === ',') {
@@ -246,27 +250,16 @@ final class PathDataParser
             if (preg_match(self::COMMAND_RX, $d, $m, 0, $i) === 1) {
                 $tokens[] = $m[0];
                 $i += strlen($m[0]);
-                $isArc = $m[0] === 'A' || $m[0] === 'a';
-                // shortcut: an arc run whose glued flags hide a multiple of 7 numbers is misread, as it
-                // always was; check the flag values too if keeping that output stops mattering.
-                $arcArg = $isArc && preg_match_all(self::NUMBER_RX, $d, offset: $i) % 7 !== 0 ? 0 : null;
-                continue;
-            }
-
-            // Here a flag is a single character, possibly glued to the next number.
-            if (($arcArg === 3 || $arcArg === 4) && ($ch === '0' || $ch === '1')) {
-                $tokens[] = (float) $ch;
-                $i++;
-                $arcArg++;
+                if ($m[0] === 'A' || $m[0] === 'a') {
+                    [$arguments, $i] = self::arcArguments($d, $i);
+                    array_push($tokens, ...$arguments);
+                }
                 continue;
             }
 
             if (preg_match(self::NUMBER_RX, $d, $m, 0, $i) === 1) {
                 $tokens[] = (float) $m[0];
                 $i += strlen($m[0]);
-                if ($arcArg !== null) {
-                    $arcArg = ($arcArg + 1) % 7;
-                }
                 continue;
             }
 
@@ -278,6 +271,26 @@ final class PathDataParser
             $i++;
         }
         return $tokens;
+    }
+
+    /**
+     * Reads the arguments of an arc command as the SVG grammar defines them.
+     * Returns no arguments and the same offset when they do not follow it.
+     *
+     * @return array{list<float>, int} the arguments and the offset after them
+     */
+    private static function arcArguments(string $d, int $offset): array
+    {
+        $arguments = [];
+        $end = $offset;
+        while (preg_match(self::ARC_RX, $d, $m, 0, $end) === 1) {
+            for ($k = 1; $k <= 7; $k++) {
+                $arguments[] = (float) $m[$k];
+            }
+            $end += strlen($m[0]);
+        }
+        // A number left over means that the last arc is incomplete or has an invalid flag.
+        return preg_match(self::NUMBER_RX, $d, $m, 0, $end) === 1 ? [[], $offset] : [$arguments, $end];
     }
 
     /**
